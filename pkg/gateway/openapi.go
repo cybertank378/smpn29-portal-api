@@ -41,91 +41,166 @@ func openAPIHandler(c *fiber.Ctx) error {
 		"info": fiber.Map{
 			"title":       "SMPN 29 Portal API Gateway",
 			"version":     "1.0.0",
-			"description": "Agregasi kontrak OpenAPI seluruh microservice smpn29-portal-api untuk smpn29-portal-web.",
+			"description": "Agregasi kontrak OpenAPI 100% endpoint seluruh microservice smpn29-portal-api (auth, academic, ops, worker) untuk smpn29-portal-web.",
 		},
 		"servers": []fiber.Map{
 			{"url": "https://api.smpn29jkt.sch.id", "description": "Production API Gateway"},
 		},
 		"paths": fiber.Map{
-			"/health":                         fiber.Map{"get": fiber.Map{"summary": "Healthcheck gateway & downstream", "responses": fiber.Map{"200": fiber.Map{"description": "Sehat"}, "503": fiber.Map{"description": "Degraded"}}}},
-			"/metrics":                        fiber.Map{"get": fiber.Map{"summary": "Prometheus metrics", "responses": fiber.Map{"200": fiber.Map{"description": "text/plain"}}}},
-			"/api/v1/auth/login":              fiber.Map{"get": fiber.Map{"summary": "Redirect login SSO OIDC", "responses": fiber.Map{"302": fiber.Map{"description": "Redirect ke IdP"}}}},
-			"/api/v1/auth/callback":           fiber.Map{"get": fiber.Map{"summary": "Callback OIDC & terbitkan cookie smpn29_session", "responses": fiber.Map{"302": fiber.Map{"description": "Redirect ke dashboard"}}}},
-			"/api/v1/auth/me":                 fiber.Map{"get": fiber.Map{"summary": "Profil AuthUser aktif", "responses": fiber.Map{"200": fiber.Map{"description": "AuthUser", "content": fiber.Map{"application/json": fiber.Map{"schema": fiber.Map{"$ref": "#/components/schemas/AuthUser"}}}}}}},
-			"/api/v1/auth/logout":             fiber.Map{"post": fiber.Map{"summary": "Revoke sesi Bearer token di Redis", "responses": fiber.Map{"200": fiber.Map{"description": "Berhasil logout"}}}},
-			"/api/v1/auth/moodle/users":       fiber.Map{"get": fiber.Map{"summary": "Daftar pengguna + kelas/cohort untuk Moodle LMS/CBT (Bearer MOODLE_SYNC_TOKEN)", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}, "401": fiber.Map{"description": "Unauthorized"}}}},
-			"/api/v1/auth/moodle/users/{identifier}": fiber.Map{"get": fiber.Map{"summary": "Profil pengguna + kelas/cohort untuk Moodle LMS/CBT (Bearer MOODLE_SYNC_TOKEN)", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}, "404": fiber.Map{"description": "Not Found"}}}},
-			"/api/v1/admin/users":             fiber.Map{"get": fiber.Map{"summary": "Daftar user berpaginasi", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/admin/roles":             fiber.Map{"get": fiber.Map{"summary": "Daftar 14 role sekolah", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/admin/user-roles":        fiber.Map{"post": fiber.Map{"summary": "Assign multi-role & scopeClassId", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/admin/parent-links":      fiber.Map{"get": fiber.Map{"summary": "Daftar relasi ortu-anak", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Buat relasi ortu-anak", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/admin/audit-logs":        fiber.Map{"get": fiber.Map{"summary": "Daftar audit log berpaginasi", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/admin/dlq":               fiber.Map{"get": fiber.Map{"summary": "Monitoring panjang antrean Redis & DLQ", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/admin/dlq/retry":         fiber.Map{"post": fiber.Map{"summary": "Retry manual item dari DLQ ke antrean aktif", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/executive/kpi":           fiber.Map{"get": fiber.Map{"summary": "KPI Kepala Sekolah", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/executive/approvals":     fiber.Map{"get": fiber.Map{"summary": "Daftar approval pimpinan", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/executive/ews":           fiber.Map{"get": fiber.Map{"summary": "Early Warning System", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/executive/supervisions":  fiber.Map{"get": fiber.Map{"summary": "Daftar supervisi/PKKS", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Jadwalkan supervisi/PKKS", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/curriculum/schedules":    fiber.Map{"get": fiber.Map{"summary": "Daftar jadwal", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Buat jadwal anti-bentrok", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}, "409": fiber.Map{"description": "Bentrok"}}}},
-			"/api/v1/curriculum/teaching-documents": fiber.Map{"get": fiber.Map{"summary": "Daftar perangkat ajar", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/curriculum/report-cards/progress": fiber.Map{"get": fiber.Map{"summary": "Progres e-Rapor", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/student-affairs/attendances/summary": fiber.Map{"get": fiber.Map{"summary": "Ringkasan presensi", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/student-affairs/discipline-points":   fiber.Map{"get": fiber.Map{"summary": "Poin kedisiplinan", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Catat poin", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/student-affairs/extracurriculars":    fiber.Map{"get": fiber.Map{"summary": "Daftar ekskul", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Tambah ekskul", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/student-affairs/leave-requests/{id}": fiber.Map{"patch": fiber.Map{"summary": "Validasi/approval izin siswa oleh Kesiswaan", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/student-affairs/achievements":        fiber.Map{"get": fiber.Map{"summary": "Daftar prestasi siswa", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Catat prestasi siswa", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/student-affairs/ppdb-mpls":           fiber.Map{"get": fiber.Map{"summary": "Daftar peserta PPDB/MPLS", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Tambah peserta PPDB/MPLS", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/student-affairs/counseling-referrals": fiber.Map{"get": fiber.Map{"summary": "Daftar rujukan Kesiswaan ke BK", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Buat rujukan siswa ke BK", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/counseling/logs":         fiber.Map{"get": fiber.Map{"summary": "Log BK (RBAC ketat)", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}, "403": fiber.Map{"description": "Forbidden"}}}, "post": fiber.Map{"summary": "Buat log BK", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/counseling/at-risk":      fiber.Map{"get": fiber.Map{"summary": "Rujukan siswa at-risk", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/teacher/schedules/today": fiber.Map{"get": fiber.Map{"summary": "Jadwal guru hari ini", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/teacher/journals":        fiber.Map{"get": fiber.Map{"summary": "Jurnal mengajar", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Buat jurnal", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/teacher/teaching-documents": fiber.Map{"post": fiber.Map{"summary": "Submit perangkat ajar guru", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/teacher/attendances":     fiber.Map{"post": fiber.Map{"summary": "Input presensi mapel", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/homeroom/students":       fiber.Map{"get": fiber.Map{"summary": "Daftar siswa rombel", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/homeroom/leave-requests": fiber.Map{"get": fiber.Map{"summary": "Daftar izin rombel", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/student/overview":        fiber.Map{"get": fiber.Map{"summary": "Overview siswa", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/student/report-cards":    fiber.Map{"get": fiber.Map{"summary": "Daftar e-Rapor siswa", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/parent/children":         fiber.Map{"get": fiber.Map{"summary": "Daftar anak terverifikasi", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/parent/leave-requests":   fiber.Map{"post": fiber.Map{"summary": "Ajukan izin anak", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/moodle-bridge/courses":   fiber.Map{"get": fiber.Map{"summary": "Kursus Moodle (Redis SWR)", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/moodle-bridge/assignments": fiber.Map{"get": fiber.Map{"summary": "Tugas Moodle (Redis SWR)", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/curriculum/exam-grades/import":      fiber.Map{"post": fiber.Map{"summary": "Bulk import nilai ujian (PTS/UTS/PAS/PAT/UAS)", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/curriculum/exam-grades/sync-moodle": fiber.Map{"post": fiber.Map{"summary": "Tarik nilai mentah langsung dari Moodle ke exam_grades", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/reports/attendance/monthly":    fiber.Map{"get": fiber.Map{"summary": "Laporan presensi bulanan (JSON/CSV)", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/reports/attendance/semester":   fiber.Map{"get": fiber.Map{"summary": "Laporan presensi semester (JSON/CSV)", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/reports/grades":                fiber.Map{"get": fiber.Map{"summary": "Laporan nilai ujian tengah semester & semester (JSON/CSV)", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/administration/students/bulk":  fiber.Map{"post": fiber.Map{"summary": "Bulk import data siswa (maks 1000)", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/administration/students/export": fiber.Map{"get": fiber.Map{"summary": "Export CSV data siswa", "responses": fiber.Map{"200": fiber.Map{"description": "text/csv"}}}},
-			"/api/v1/administration/staff/bulk":     fiber.Map{"post": fiber.Map{"summary": "Bulk import data GTK (maks 1000)", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/administration/staff/export":   fiber.Map{"get": fiber.Map{"summary": "Export CSV data GTK", "responses": fiber.Map{"200": fiber.Map{"description": "text/csv"}}}},
-			"/api/v1/library/books/bulk":            fiber.Map{"post": fiber.Map{"summary": "Bulk import katalog buku (maks 1000)", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/library/books/export":          fiber.Map{"get": fiber.Map{"summary": "Export CSV katalog buku", "responses": fiber.Map{"200": fiber.Map{"description": "text/csv"}}}},
-			"/api/v1/moodle-bridge/grades":          fiber.Map{"get": fiber.Map{"summary": "Nilai Moodle (Redis SWR)", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/public/home":             fiber.Map{"get": fiber.Map{"summary": "Beranda publik CMS", "responses": fiber.Map{"200": fiber.Map{"description": "PublicHome", "content": fiber.Map{"application/json": fiber.Map{"schema": fiber.Map{"$ref": "#/components/schemas/PublicHome"}}}}}}},
-			"/api/v1/public/articles":         fiber.Map{"get": fiber.Map{"summary": "Daftar berita publik", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/public/announcements":    fiber.Map{"get": fiber.Map{"summary": "Pengumuman publik", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/public/ppdb":             fiber.Map{"get": fiber.Map{"summary": "Informasi PPDB", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/public/feedback":         fiber.Map{"post": fiber.Map{"summary": "Kirim pengaduan publik", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/public/letters/verify/{qrToken}": fiber.Map{"get": fiber.Map{"summary": "Verifikasi QR E-Persuratan", "responses": fiber.Map{"200": fiber.Map{"description": "Valid"}, "404": fiber.Map{"description": "Tidak valid"}}}},
-			"/api/v1/cms/articles":            fiber.Map{"post": fiber.Map{"summary": "Buat artikel CMS", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/cms/hero-banners":        fiber.Map{"post": fiber.Map{"summary": "Buat hero banner CMS", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/cms/announcements":       fiber.Map{"post": fiber.Map{"summary": "Buat pengumuman CMS", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/cms/alumni":              fiber.Map{"get": fiber.Map{"summary": "Daftar alumni", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Tambah alumni", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/cms/feedbacks":           fiber.Map{"get": fiber.Map{"summary": "Moderasi pengaduan publik", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/administration/students": fiber.Map{"get": fiber.Map{"summary": "Data induk siswa (SIS)", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/administration/staff":    fiber.Map{"get": fiber.Map{"summary": "Data GTK", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/administration/letters":  fiber.Map{"get": fiber.Map{"summary": "Daftar surat", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Buat surat otomatis QR", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/facilities/assets":       fiber.Map{"get": fiber.Map{"summary": "Inventaris aset & lab", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}},
-			"/api/v1/facilities/tickets":      fiber.Map{"get": fiber.Map{"summary": "Daftar tiket kerusakan", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Buat tiket kerusakan", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/facilities/bookings":     fiber.Map{"get": fiber.Map{"summary": "Daftar booking ruang", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Booking ruang", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/facilities/lab-logs":     fiber.Map{"get": fiber.Map{"summary": "Daftar log penggunaan lab", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Catat log penggunaan lab", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/library/books":           fiber.Map{"get": fiber.Map{"summary": "Katalog buku", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Tambah buku", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/library/loans":           fiber.Map{"get": fiber.Map{"summary": "Daftar peminjaman", "responses": fiber.Map{"200": fiber.Map{"description": "OK"}}}, "post": fiber.Map{"summary": "Pinjam buku", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/files/upload":            fiber.Map{"post": fiber.Map{"summary": "Upload dokumen privat ke R2", "responses": fiber.Map{"201": fiber.Map{"description": "Created"}}}},
-			"/api/v1/files/{id}":              fiber.Map{"get": fiber.Map{"summary": "Streaming dokumen privat dari R2", "responses": fiber.Map{"200": fiber.Map{"description": "Binary stream"}}}},
-			"/api/v1/monitor":                 fiber.Map{"get": fiber.Map{"summary": "Live Traffic Monitor upstream Moodle", "responses": fiber.Map{"200": fiber.Map{"description": "TrafficMonitor", "content": fiber.Map{"application/json": fiber.Map{"schema": fiber.Map{"$ref": "#/components/schemas/TrafficMonitor"}}}}}}},
-			"/api/v1/attendance/scan":         fiber.Map{"post": fiber.Map{"summary": "Producer burst scan presensi pagi", "responses": fiber.Map{"202": fiber.Map{"description": "Accepted"}}}},
+			// System
+			"/health":  fiber.Map{"get": op("Healthcheck gateway & downstream", "200", "Sehat")},
+			"/metrics": fiber.Map{"get": op("Prometheus metrics", "200", "text/plain")},
+
+			// Auth
+			"/api/v1/auth/login":                   fiber.Map{"get": op("Redirect login SSO OIDC", "302", "Redirect ke Keycloak")},
+			"/api/v1/auth/callback":                fiber.Map{"get": op("Callback OIDC & terbitkan Bearer JWT", "200", "{ accessToken, tokenType, expiresIn, user }")},
+			"/api/v1/auth/me":                      fiber.Map{"get": opWithSchema("Profil AuthUser aktif", "200", "AuthUser", "#/components/schemas/AuthUser")},
+			"/api/v1/auth/logout":                  fiber.Map{"post": op("Revoke sesi Bearer token di Redis", "200", "Berhasil logout")},
+			"/api/v1/auth/moodle/users":            fiber.Map{"get": op("Daftar user + kelas/cohort untuk Moodle LMS/CBT (Bearer MOODLE_SYNC_TOKEN)", "200", "OK")},
+			"/api/v1/auth/moodle/users/{identifier}": fiber.Map{"get": op("Detail user + kelas/cohort untuk Moodle LMS/CBT (Bearer MOODLE_SYNC_TOKEN)", "200", "OK")},
+
+			// Admin
+			"/api/v1/admin/users":            fiber.Map{"get": op("Daftar user berpaginasi", "200", "OK")},
+			"/api/v1/admin/users/{id}":       fiber.Map{"get": op("Detail user beserta multi-role", "200", "OK")},
+			"/api/v1/admin/users/{id}/status": fiber.Map{"patch": op("Aktifkan/nonaktifkan akun user", "200", "OK")},
+			"/api/v1/admin/roles":            fiber.Map{"get": op("Daftar 14 role resmi sekolah", "200", "OK")},
+			"/api/v1/admin/user-roles":       fiber.Map{"post": op("Assign multi-role & scopeClassId", "201", "Created")},
+			"/api/v1/admin/user-roles/{id}":  fiber.Map{"delete": op("Cabut assignment role user", "200", "Deleted")},
+			"/api/v1/admin/parent-links":     fiber.Map{"get": op("Daftar relasi orang tua-anak", "200", "OK"), "post": op("Buat relasi orang tua-anak", "201", "Created")},
+			"/api/v1/admin/parent-links/{id}": fiber.Map{"delete": op("Hapus relasi orang tua-anak", "200", "Deleted")},
+			"/api/v1/admin/audit-logs":       fiber.Map{"get": op("Daftar audit log keamanan berpaginasi", "200", "OK")},
+
+			// Executive (Kepala Sekolah)
+			"/api/v1/executive/kpi":               fiber.Map{"get": op("KPI ringkas Kepala Sekolah", "200", "OK")},
+			"/api/v1/executive/approvals":         fiber.Map{"get": op("Daftar antrean approval pimpinan", "200", "OK")},
+			"/api/v1/executive/approvals/{id}":    fiber.Map{"patch": op("Setujui atau tolak approval", "200", "OK")},
+			"/api/v1/executive/ews":               fiber.Map{"get": op("Early Warning System siswa kritis", "200", "OK")},
+			"/api/v1/executive/supervisions":      fiber.Map{"get": op("Daftar supervisi/PKKS", "200", "OK"), "post": op("Jadwalkan supervisi/PKKS", "201", "Created")},
+			"/api/v1/executive/supervisions/{id}": fiber.Map{"patch": op("Update hasil/status supervisi/PKKS", "200", "OK")},
+
+			// Curriculum (Wakasek Kurikulum)
+			"/api/v1/curriculum/schedules":                    fiber.Map{"get": op("Daftar jadwal pelajaran", "200", "OK"), "post": op("Buat jadwal anti-bentrok", "201", "Created")},
+			"/api/v1/curriculum/schedules/{id}":               fiber.Map{"patch": op("Edit jadwal pelajaran anti-bentrok", "200", "OK"), "delete": op("Hapus jadwal pelajaran", "200", "Deleted")},
+			"/api/v1/curriculum/teaching-documents":           fiber.Map{"get": op("Daftar perangkat ajar guru", "200", "OK")},
+			"/api/v1/curriculum/teaching-documents/{id}/verify": fiber.Map{"patch": op("Verifikasi perangkat ajar guru", "200", "OK")},
+			"/api/v1/curriculum/report-cards/progress":        fiber.Map{"get": op("Progres pengisian e-Rapor", "200", "OK")},
+			"/api/v1/curriculum/exam-grades/import":           fiber.Map{"post": op("Bulk import nilai ujian (PTS/UTS/PAS/PAT/UAS)", "200", "OK")},
+			"/api/v1/curriculum/exam-grades/sync-moodle":      fiber.Map{"post": op("Tarik nilai mentah dari Moodle ke exam_grades", "200", "OK")},
+
+			// Student Affairs (Wakasek Kesiswaan)
+			"/api/v1/student-affairs/attendances":                          fiber.Map{"post": op("Catat/update presensi harian siswa", "200", "OK")},
+			"/api/v1/student-affairs/attendances/summary":                  fiber.Map{"get": op("Ringkasan presensi siswa", "200", "OK")},
+			"/api/v1/student-affairs/leave-requests":                       fiber.Map{"get": op("Daftar pengajuan izin siswa", "200", "OK")},
+			"/api/v1/student-affairs/leave-requests/{id}":                  fiber.Map{"patch": op("Validasi/approval izin siswa oleh Kesiswaan", "200", "OK")},
+			"/api/v1/student-affairs/discipline-points":                    fiber.Map{"get": op("Daftar poin kedisiplinan", "200", "OK"), "post": op("Catat poin kedisiplinan", "201", "Created")},
+			"/api/v1/student-affairs/discipline-points/{id}":               fiber.Map{"patch": op("Edit poin kedisiplinan", "200", "OK"), "delete": op("Hapus poin kedisiplinan", "200", "Deleted")},
+			"/api/v1/student-affairs/extracurriculars":                     fiber.Map{"get": op("Daftar ekstrakurikuler", "200", "OK"), "post": op("Tambah ekstrakurikuler", "201", "Created")},
+			"/api/v1/student-affairs/extracurriculars/{id}":                fiber.Map{"patch": op("Edit ekstrakurikuler", "200", "OK"), "delete": op("Hapus ekstrakurikuler", "200", "Deleted")},
+			"/api/v1/student-affairs/extracurriculars/{id}/members":        fiber.Map{"get": op("Daftar anggota ekstrakurikuler", "200", "OK"), "post": op("Tambah anggota ekstrakurikuler", "201", "Created")},
+			"/api/v1/student-affairs/extracurriculars/{id}/members/{studentId}": fiber.Map{"delete": op("Keluarkan anggota ekstrakurikuler", "200", "Deleted")},
+			"/api/v1/student-affairs/achievements":                         fiber.Map{"get": op("Daftar prestasi siswa", "200", "OK"), "post": op("Catat prestasi siswa", "201", "Created")},
+			"/api/v1/student-affairs/achievements/{id}":                    fiber.Map{"patch": op("Edit prestasi siswa", "200", "OK"), "delete": op("Hapus prestasi siswa", "200", "Deleted")},
+			"/api/v1/student-affairs/ppdb-mpls":                            fiber.Map{"get": op("Daftar peserta PPDB/MPLS", "200", "OK"), "post": op("Tambah peserta PPDB/MPLS", "201", "Created")},
+			"/api/v1/student-affairs/ppdb-mpls/{id}/status":                fiber.Map{"patch": op("Update status peserta PPDB/MPLS", "200", "OK")},
+			"/api/v1/student-affairs/counseling-referrals":                 fiber.Map{"get": op("Daftar rujukan Kesiswaan ke BK", "200", "OK"), "post": op("Buat rujukan siswa ke BK", "201", "Created")},
+
+			// Counseling (BK - RBAC Ketat)
+			"/api/v1/counseling/logs":                  fiber.Map{"get": op("Daftar log BK (RBAC ketat)", "200", "OK"), "post": op("Buat log konseling BK", "201", "Created")},
+			"/api/v1/counseling/logs/{id}":             fiber.Map{"patch": op("Edit log konseling BK", "200", "OK"), "delete": op("Hapus log konseling BK", "200", "Deleted")},
+			"/api/v1/counseling/at-risk":               fiber.Map{"get": op("Daftar rujukan siswa at-risk", "200", "OK")},
+			"/api/v1/counseling/referrals/{id}/status": fiber.Map{"patch": op("Update status rujukan BK (OPEN/ACCEPTED/CLOSED)", "200", "OK")},
+
+			// Teacher (Guru)
+			"/api/v1/teacher/schedules/today":    fiber.Map{"get": op("Jadwal mengajar guru hari ini", "200", "OK")},
+			"/api/v1/teacher/journals":           fiber.Map{"get": op("Daftar jurnal mengajar guru", "200", "OK"), "post": op("Buat jurnal mengajar", "201", "Created")},
+			"/api/v1/teacher/journals/{id}":      fiber.Map{"patch": op("Edit jurnal mengajar", "200", "OK"), "delete": op("Hapus jurnal mengajar", "200", "Deleted")},
+			"/api/v1/teacher/teaching-documents": fiber.Map{"post": op("Submit perangkat ajar guru", "201", "Created")},
+			"/api/v1/teacher/attendances":        fiber.Map{"post": op("Input presensi mapel oleh guru", "200", "OK")},
+
+			// Homeroom (Wali Kelas - Scoped)
+			"/api/v1/homeroom/students":            fiber.Map{"get": op("Daftar siswa rombel sesuai scopeClassId", "200", "OK")},
+			"/api/v1/homeroom/leave-requests":      fiber.Map{"get": op("Daftar pengajuan izin siswa rombel", "200", "OK")},
+			"/api/v1/homeroom/leave-requests/{id}": fiber.Map{"patch": op("Review/setujui/tolak izin siswa rombel", "200", "OK")},
+
+			// Student (Siswa)
+			"/api/v1/student/overview":     fiber.Map{"get": op("Overview harian siswa (jadwal, presensi, poin)", "200", "OK")},
+			"/api/v1/student/report-cards": fiber.Map{"get": op("Daftar e-Rapor pribadi siswa", "200", "OK")},
+
+			// Parent (Orang Tua)
+			"/api/v1/parent/children":                    fiber.Map{"get": op("Daftar anak terverifikasi (parent_student_links)", "200", "OK")},
+			"/api/v1/parent/children/{studentId}/overview": fiber.Map{"get": op("Overview nilai, presensi & poin anak", "200", "OK")},
+			"/api/v1/parent/leave-requests":              fiber.Map{"post": op("Ajukan izin online untuk anak", "201", "Created")},
+
+			// Reports
+			"/api/v1/reports/attendance/monthly":  fiber.Map{"get": op("Laporan presensi bulanan (JSON/CSV)", "200", "OK")},
+			"/api/v1/reports/attendance/semester": fiber.Map{"get": op("Laporan presensi semester (JSON/CSV)", "200", "OK")},
+			"/api/v1/reports/grades":              fiber.Map{"get": op("Laporan nilai ujian PTS/UTS/PAS/PAT/UAS (JSON/CSV)", "200", "OK")},
+
+			// Moodle Bridge (Redis SWR)
+			"/api/v1/moodle-bridge/courses":     fiber.Map{"get": op("Daftar kursus Moodle (Redis SWR)", "200", "OK")},
+			"/api/v1/moodle-bridge/assignments": fiber.Map{"get": op("Daftar tugas Moodle (Redis SWR)", "200", "OK")},
+			"/api/v1/moodle-bridge/grades":      fiber.Map{"get": op("Ringkasan nilai Moodle (Redis SWR)", "200", "OK")},
+			"/api/v1/moodle-bridge/summary":     fiber.Map{"get": op("Ringkasan gabungan LMS/CBT Moodle (Redis SWR)", "200", "OK")},
+
+			// Public (Tanpa Auth)
+			"/api/v1/public/home":                    fiber.Map{"get": opWithSchema("Beranda publik CMS (Redis cache)", "200", "PublicHome", "#/components/schemas/PublicHome")},
+			"/api/v1/public/articles":                fiber.Map{"get": op("Daftar artikel berita publik", "200", "OK")},
+			"/api/v1/public/articles/{slug}":         fiber.Map{"get": op("Detail artikel berita publik", "200", "OK")},
+			"/api/v1/public/announcements":           fiber.Map{"get": op("Daftar pengumuman publik", "200", "OK")},
+			"/api/v1/public/ppdb":                    fiber.Map{"get": op("Informasi publik PPDB", "200", "OK")},
+			"/api/v1/public/feedback":                fiber.Map{"post": op("Kirim pengaduan publik (rate limited)", "201", "Created")},
+			"/api/v1/public/letters/verify/{qrToken}": fiber.Map{"get": op("Verifikasi keaslian E-Persuratan via token QR", "200", "Valid")},
+
+			// CMS / Humas
+			"/api/v1/cms/articles":            fiber.Map{"post": op("Buat artikel CMS", "201", "Created")},
+			"/api/v1/cms/articles/{id}":       fiber.Map{"patch": op("Edit artikel CMS", "200", "OK"), "delete": op("Hapus artikel CMS", "200", "Deleted")},
+			"/api/v1/cms/hero-banners":        fiber.Map{"post": op("Buat hero banner CMS", "201", "Created")},
+			"/api/v1/cms/hero-banners/{id}":   fiber.Map{"patch": op("Edit hero banner CMS", "200", "OK"), "delete": op("Hapus hero banner CMS", "200", "Deleted")},
+			"/api/v1/cms/announcements":       fiber.Map{"post": op("Buat pengumuman CMS", "201", "Created")},
+			"/api/v1/cms/announcements/{id}":  fiber.Map{"patch": op("Edit pengumuman CMS", "200", "OK"), "delete": op("Hapus pengumuman CMS", "200", "Deleted")},
+			"/api/v1/cms/alumni":              fiber.Map{"get": op("Daftar alumni", "200", "OK"), "post": op("Tambah data alumni", "201", "Created")},
+			"/api/v1/cms/feedbacks":           fiber.Map{"get": op("Daftar pengaduan publik untuk moderasi", "200", "OK")},
+			"/api/v1/cms/feedbacks/{id}/status": fiber.Map{"patch": op("Update status moderasi pengaduan publik", "200", "OK")},
+
+			// Administration (TU)
+			"/api/v1/administration/students":        fiber.Map{"get": op("Daftar data induk siswa (SIS)", "200", "OK")},
+			"/api/v1/administration/students/{id}":   fiber.Map{"patch": op("Edit data induk siswa", "200", "OK"), "delete": op("Hapus data induk siswa", "200", "Deleted")},
+			"/api/v1/administration/students/bulk":   fiber.Map{"post": op("Bulk import data siswa (maks 1000)", "200", "OK")},
+			"/api/v1/administration/students/export": fiber.Map{"get": op("Export CSV data siswa", "200", "text/csv")},
+			"/api/v1/administration/staff":           fiber.Map{"get": op("Daftar data GTK", "200", "OK")},
+			"/api/v1/administration/staff/{id}":      fiber.Map{"patch": op("Edit data GTK", "200", "OK"), "delete": op("Hapus data GTK", "200", "Deleted")},
+			"/api/v1/administration/staff/bulk":      fiber.Map{"post": op("Bulk import data GTK (maks 1000)", "200", "OK")},
+			"/api/v1/administration/staff/export":    fiber.Map{"get": op("Export CSV data GTK", "200", "text/csv")},
+			"/api/v1/administration/letters":         fiber.Map{"get": op("Daftar E-Persuratan", "200", "OK"), "post": op("Buat surat otomatis dengan token QR", "201", "Created")},
+			"/api/v1/administration/letters/{id}/status": fiber.Map{"patch": op("Update status surat (ISSUE/REVOKE)", "200", "OK")},
+			"/api/v1/administration/letters/{id}":    fiber.Map{"delete": op("Hapus surat", "200", "Deleted")},
+
+			// Facilities (Sarpras & Lab)
+			"/api/v1/facilities/assets":        fiber.Map{"get": op("Daftar inventaris aset & lab CBT", "200", "OK"), "post": op("Tambah aset", "201", "Created")},
+			"/api/v1/facilities/assets/{id}":   fiber.Map{"patch": op("Edit data aset", "200", "OK"), "delete": op("Hapus aset", "200", "Deleted")},
+			"/api/v1/facilities/tickets":       fiber.Map{"get": op("Daftar tiket kerusakan sarpras", "200", "OK"), "post": op("Buat tiket kerusakan", "201", "Created")},
+			"/api/v1/facilities/tickets/{id}":  fiber.Map{"patch": op("Update status tiket kerusakan", "200", "OK")},
+			"/api/v1/facilities/bookings":      fiber.Map{"get": op("Daftar booking ruang", "200", "OK"), "post": op("Ajukan booking ruang", "201", "Created")},
+			"/api/v1/facilities/bookings/{id}": fiber.Map{"patch": op("Approve/reject booking ruang", "200", "OK")},
+			"/api/v1/facilities/lab-logs":      fiber.Map{"get": op("Daftar log penggunaan laboratorium", "200", "OK"), "post": op("Catat log penggunaan laboratorium", "201", "Created")},
+
+			// Library & Lab
+			"/api/v1/library/books":           fiber.Map{"get": op("Daftar katalog buku", "200", "OK"), "post": op("Tambah buku", "201", "Created")},
+			"/api/v1/library/books/{id}":      fiber.Map{"patch": op("Edit data buku", "200", "OK"), "delete": op("Hapus buku", "200", "Deleted")},
+			"/api/v1/library/books/bulk":      fiber.Map{"post": op("Bulk import katalog buku (maks 1000)", "200", "OK")},
+			"/api/v1/library/books/export":    fiber.Map{"get": op("Export CSV katalog buku", "200", "text/csv")},
+			"/api/v1/library/loans":           fiber.Map{"get": op("Daftar sirkulasi peminjaman buku", "200", "OK"), "post": op("Catat peminjaman buku", "201", "Created")},
+			"/api/v1/library/loans/{id}/return": fiber.Map{"patch": op("Catat pengembalian buku & hitung denda", "200", "OK")},
+
+			// Files (Cloudflare R2 Private Streaming)
+			"/api/v1/files/upload": fiber.Map{"post": op("Upload dokumen privat ke R2 (magic-byte sniff)", "201", "Created")},
+			"/api/v1/files/{id}":   fiber.Map{"get": op("Streaming dokumen privat dari R2 (no-store)", "200", "Binary stream")},
+
+			// Worker & Monitor
+			"/api/v1/monitor":         fiber.Map{"get": opWithSchema("Live Traffic Monitor upstream Moodle", "200", "TrafficMonitor", "#/components/schemas/TrafficMonitor")},
+			"/api/v1/attendance/scan": fiber.Map{"post": op("Producer burst scan presensi pagi (Redis queue)", "202", "Accepted")},
+			"/api/v1/admin/dlq":       fiber.Map{"get": op("Monitoring panjang antrean Redis & DLQ", "200", "OK")},
+			"/api/v1/admin/dlq/retry": fiber.Map{"post": op("Retry manual item dari DLQ ke antrean aktif", "200", "OK")},
 		},
 		"components": fiber.Map{
 			"securitySchemes": fiber.Map{
@@ -193,18 +268,29 @@ func openAPIHandler(c *fiber.Ctx) error {
 			},
 		},
 	}
-	// Kelompokkan setiap operasi ke dalam block/tag Swagger UI secara otomatis
-	// agar endpoint tidak bercampur di bawah "default".
+
+	// Tambahkan tags, path parameters, dan security bearerAuth secara otomatis
 	if paths, ok := spec["paths"].(fiber.Map); ok {
 		for path, methodsRaw := range paths {
 			tag := resolveSwaggerTag(path)
+			params := extractPathParams(path)
+			isPrivate := isPrivatePath(path)
+
 			methods, ok := methodsRaw.(fiber.Map)
 			if !ok {
 				continue
 			}
 			for _, opRaw := range methods {
-				if op, ok := opRaw.(fiber.Map); ok {
-					op["tags"] = []string{tag}
+				operation, ok := opRaw.(fiber.Map)
+				if !ok {
+					continue
+				}
+				operation["tags"] = []string{tag}
+				if len(params) > 0 {
+					operation["parameters"] = params
+				}
+				if isPrivate {
+					operation["security"] = []fiber.Map{{"bearerAuth": []string{}}}
 				}
 			}
 		}
@@ -234,6 +320,52 @@ func openAPIHandler(c *fiber.Ctx) error {
 	}
 
 	return c.JSON(spec)
+}
+
+func op(summary, code, desc string) fiber.Map {
+	return fiber.Map{
+		"summary":   summary,
+		"responses": fiber.Map{code: fiber.Map{"description": desc}},
+	}
+}
+
+func opWithSchema(summary, code, desc, ref string) fiber.Map {
+	return fiber.Map{
+		"summary": summary,
+		"responses": fiber.Map{
+			code: fiber.Map{
+				"description": desc,
+				"content": fiber.Map{
+					"application/json": fiber.Map{
+						"schema": fiber.Map{"$ref": ref},
+					},
+				},
+			},
+		},
+	}
+}
+
+func isPrivatePath(path string) bool {
+	if path == "/health" || path == "/metrics" || path == "/api/v1/auth/login" || path == "/api/v1/auth/callback" {
+		return false
+	}
+	return !strings.HasPrefix(path, "/api/v1/public/")
+}
+
+func extractPathParams(path string) []fiber.Map {
+	var params []fiber.Map
+	for _, seg := range strings.Split(path, "/") {
+		if strings.HasPrefix(seg, "{") && strings.HasSuffix(seg, "}") {
+			name := strings.TrimSuffix(strings.TrimPrefix(seg, "{"), "}")
+			params = append(params, fiber.Map{
+				"name":     name,
+				"in":       "path",
+				"required": true,
+				"schema":   fiber.Map{"type": "string"},
+			})
+		}
+	}
+	return params
 }
 
 func resolveSwaggerTag(path string) string {
