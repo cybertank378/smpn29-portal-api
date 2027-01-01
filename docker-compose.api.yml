@@ -7,7 +7,7 @@ services:
     container_name: smpn29-portal-api
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${GATEWAY_HOST_PORT:-8090}:8080"
+      - "127.0.0.1:${GATEWAY_HOST_PORT:-8090}:8090"
     depends_on:
       - smpn29-auth-svc
       - smpn29-academic-svc
@@ -15,7 +15,7 @@ services:
       - smpn29-portal-worker
     environment:
       APP_ENV: ${APP_ENV:-production}
-      APP_PORT: "8080"
+      APP_PORT: "8090"
       REDIS_URL: ${REDIS_URL}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://www.smpn29jkt.sch.id,https://smpn29jkt.sch.id}
       COOKIE_DOMAIN: ${COOKIE_DOMAIN:-.smpn29jkt.sch.id}
@@ -24,7 +24,7 @@ services:
       OPS_SERVICE_URL: http://smpn29-ops-svc:8083
       WORKER_SERVICE_URL: http://smpn29-portal-worker:8084
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8090/health || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3
