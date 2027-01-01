@@ -1,0 +1,158 @@
+services:
+  smpn29-portal-api:
+    build:
+      context: .
+      args:
+        SERVICE: gateway
+    container_name: smpn29-portal-api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GATEWAY_HOST_PORT:-8090}:8080"
+    depends_on:
+      - smpn29-auth-svc
+      - smpn29-academic-svc
+      - smpn29-ops-svc
+      - smpn29-portal-worker
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_PORT: "8080"
+      REDIS_URL: ${REDIS_URL}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://www.smpn29jkt.sch.id,https://smpn29jkt.sch.id}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-.smpn29jkt.sch.id}
+      AUTH_SERVICE_URL: http://smpn29-auth-svc:8081
+      ACADEMIC_SERVICE_URL: http://smpn29-academic-svc:8082
+      OPS_SERVICE_URL: http://smpn29-ops-svc:8083
+      WORKER_SERVICE_URL: http://smpn29-portal-worker:8084
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - dokploy-network
+
+  smpn29-auth-svc:
+    build:
+      context: .
+      args:
+        SERVICE: auth-service
+    container_name: smpn29-auth-svc
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_PORT: "8081"
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
+      OIDC_REDIRECT_URL: ${OIDC_REDIRECT_URL}
+      FRONTEND_DASHBOARD_URL: ${FRONTEND_DASHBOARD_URL:-https://www.smpn29jkt.sch.id/dashboard}
+      JWT_SECRET: ${JWT_SECRET}
+      MOODLE_SYNC_TOKEN: ${MOODLE_SYNC_TOKEN}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-.smpn29jkt.sch.id}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://www.smpn29jkt.sch.id,https://smpn29jkt.sch.id}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - dokploy-network
+      - smpn29-db-network
+
+  smpn29-academic-svc:
+    build:
+      context: .
+      args:
+        SERVICE: academic-service
+    container_name: smpn29-academic-svc
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_PORT: "8082"
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      MOODLE_API_URL: ${MOODLE_API_URL}
+      MOODLE_API_TOKEN: ${MOODLE_API_TOKEN}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://www.smpn29jkt.sch.id,https://smpn29jkt.sch.id}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8082/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - dokploy-network
+      - smpn29-db-network
+
+  smpn29-ops-svc:
+    build:
+      context: .
+      args:
+        SERVICE: ops-service
+    container_name: smpn29-ops-svc
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_PORT: "8083"
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      R2_ENDPOINT: ${R2_ENDPOINT}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY}
+      R2_BUCKET: ${R2_BUCKET}
+      R2_REGION: ${R2_REGION:-auto}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://www.smpn29jkt.sch.id,https://smpn29jkt.sch.id}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8083/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - dokploy-network
+      - smpn29-db-network
+
+  smpn29-portal-worker:
+    build:
+      context: .
+      args:
+        SERVICE: worker-service
+    container_name: smpn29-portal-worker
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_PORT: "8084"
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      MOODLE_API_URL: ${MOODLE_API_URL}
+      MOODLE_API_TOKEN: ${MOODLE_API_TOKEN}
+      R2_ENDPOINT: ${R2_ENDPOINT}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY}
+      R2_BUCKET: ${R2_BUCKET}
+      R2_REGION: ${R2_REGION:-auto}
+      NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
+      NOTIFY_API_KEY: ${NOTIFY_API_KEY:-}
+      MOODLE_UPSTREAM_LOG_PATH: /var/log/nginx/moodle_upstream.log
+      MOODLE_WORKER_MAP: ${MOODLE_WORKER_MAP}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://www.smpn29jkt.sch.id,https://smpn29jkt.sch.id}
+    volumes:
+      - ${NGINX_LOG_HOST_PATH:-./logs/moodle_upstream.log}:/var/log/nginx/moodle_upstream.log:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8084/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - dokploy-network
+      - smpn29-db-network
+
+networks:
+  dokploy-network:
+    external: true
+  smpn29-db-network:
+    external: true

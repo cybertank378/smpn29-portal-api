@@ -1,0 +1,37 @@
+{
+  "clientId": "smpn29-portal",
+  "name": "SMPN 29 Portal API",
+  "description": "OIDC Client untuk smpn29-portal-api (Bearer-Only JWT)",
+  "enabled": true,
+  "protocol": "openid-connect",
+  "publicClient": false,
+  "clientAuthenticatorType": "client-secret",
+  "standardFlowEnabled": true,
+  "implicitFlowEnabled": false,
+  "directAccessGrantsEnabled": false,
+  "serviceAccountsEnabled": false,
+  "redirectUris": [
+    "https://api.smpn29jkt.sch.id/api/v1/auth/callback"
+  ],
+  "webOrigins": [
+    "https://www.smpn29jkt.sch.id",
+    "https://smpn29jkt.sch.id"
+  ],
+  "attributes": {
+    "pkce.code.challenge.method": "S256",
+    "post.logout.redirect.uris": "https://www.smpn29jkt.sch.id/*##https://smpn29jkt.sch.id/*"
+  },
+  "defaultClientScopes": [
+    "web-origins",
+    "acr",
+    "profile",
+    "roles",
+    "email"
+  ],
+  "optionalClientScopes": [
+    "address",
+    "phone",
+    "offline_access",
+    "microprofile-jwt"
+  ]
+}

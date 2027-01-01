@@ -1,0 +1,14 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+!.env.staging.example
+
+# Build artifacts
+bin/
+*.exe
+
+# Local logs & archives
+logs/
+*.log
+*.zip

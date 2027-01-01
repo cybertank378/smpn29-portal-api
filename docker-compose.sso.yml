@@ -1,0 +1,59 @@
+# =============================================================================
+# SMPN 29 SSO Server (Keycloak 26) — Docker Compose (Siap Dokploy)
+# =============================================================================
+# Terintegrasi dengan ekosistem Docker-Host:
+#   - `dokploy-network`   (External Traefik v3 + Cloudflare Tunnel HA)
+#   - `smpn29-db-network` (External PostgreSQL smpn29-postgres:5432, internal: true)
+#
+# Catatan penting:
+#   - Buat database terpisah `smpn29_sso` pada `smpn29-postgres` sebelum start.
+#   - Isi seluruh secret di tab Environment Dokploy / `.env.sso` (JANGAN hardcode di YAML).
+#   - Jika password mengandung karakter `$`, escape menjadi `$$` di file `.env` Docker Compose.
+# =============================================================================
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: smpn29-keycloak
+    hostname: smpn29-keycloak
+    restart: unless-stopped
+    command: ["start"]
+    env_file:
+      - path: .env.sso
+        required: false
+    environment:
+      - KC_DB=postgres
+      - KC_DB_URL=jdbc:postgresql://smpn29-postgres:5432/${SSO_DB_NAME:-smpn29_sso}
+      - KC_DB_USERNAME=${SSO_DB_USER:?SSO_DB_USER wajib diisi di .env.sso atau tab Environment Dokploy}
+      - KC_DB_PASSWORD=${SSO_DB_PASSWORD:?SSO_DB_PASSWORD wajib diisi di .env.sso atau tab Environment Dokploy}
+      - KC_HOSTNAME=${SSO_HOSTNAME:-https://sso.smpn29jkt.sch.id}
+      - KC_PROXY_HEADERS=xforwarded
+      - KC_HTTP_ENABLED=true
+      - KC_HEALTH_ENABLED=true
+      - KC_BOOTSTRAP_ADMIN_USERNAME=${KC_ADMIN_USER:?KC_ADMIN_USER wajib diisi di .env.sso atau tab Environment Dokploy}
+      - KC_BOOTSTRAP_ADMIN_PASSWORD=${KC_ADMIN_PASSWORD:?KC_ADMIN_PASSWORD wajib diisi di .env.sso atau tab Environment Dokploy}
+    networks:
+      - dokploy-network
+      - smpn29-db-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=dokploy-network"
+      - "traefik.http.routers.smpn29-sso.rule=Host(`${SSO_DOMAIN:-sso.smpn29jkt.sch.id}`)"
+      - "traefik.http.routers.smpn29-sso.priority=20"
+      - "traefik.http.routers.smpn29-sso.entrypoints=${TRAEFIK_ENTRYPOINTS:-web}"
+      - "traefik.http.routers.smpn29-sso.service=smpn29-sso-svc"
+      - "traefik.http.services.smpn29-sso-svc.loadbalancer.server.port=8080"
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000; echo -e 'GET /health/ready HTTP/1.1\r\nhost: 127.0.0.1\r\nConnection: close\r\n\r\n' >&3; grep -q '200 OK' <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+networks:
+  dokploy-network:
+    name: dokploy-network
+    external: true
+  smpn29-db-network:
+    name: smpn29-db-network
+    external: true

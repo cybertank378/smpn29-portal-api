@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+!.env.example
+*.zip
+tmp/
+bin/
+api
+api.exe
+docs/
+README.md
+AGENTS.md
+CLAUDE.md
+GEMINI.md

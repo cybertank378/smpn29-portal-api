@@ -1,0 +1,128 @@
+services:
+  postgres:
+    image: postgres:19-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: smpn29_portal
+      POSTGRES_USER: portal_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-portal_dev_password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U portal_user -d smpn29_portal" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  pgbouncer:
+    image: edoburu/pgbouncer:1.23.1-p2
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://portal_user:${POSTGRES_PASSWORD:-portal_dev_password}@postgres:5432/smpn29_portal
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: "2000"
+      DEFAULT_POOL_SIZE: "60"
+      LISTEN_PORT: "6432"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: [ "redis-server", "--appendonly", "yes" ]
+    volumes:
+      - redisdata:/data
+
+  auth-service:
+    build:
+      context: .
+      args:
+        SERVICE: auth-service
+    restart: unless-stopped
+    depends_on:
+      - pgbouncer
+      - redis
+    env_file:
+      - .env.example
+    environment:
+      APP_PORT: "8080"
+      DATABASE_URL: postgres://portal_user:${POSTGRES_PASSWORD:-portal_dev_password}@pgbouncer:6432/smpn29_portal?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+
+  academic-service:
+    build:
+      context: .
+      args:
+        SERVICE: academic-service
+    restart: unless-stopped
+    depends_on:
+      - pgbouncer
+      - redis
+    env_file:
+      - .env.example
+    environment:
+      APP_PORT: "8080"
+      DATABASE_URL: postgres://portal_user:${POSTGRES_PASSWORD:-portal_dev_password}@pgbouncer:6432/smpn29_portal?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+
+  ops-service:
+    build:
+      context: .
+      args:
+        SERVICE: ops-service
+    restart: unless-stopped
+    depends_on:
+      - pgbouncer
+      - redis
+    env_file:
+      - .env.example
+    environment:
+      APP_PORT: "8080"
+      DATABASE_URL: postgres://portal_user:${POSTGRES_PASSWORD:-portal_dev_password}@pgbouncer:6432/smpn29_portal?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+
+  worker-service:
+    build:
+      context: .
+      args:
+        SERVICE: worker-service
+    restart: unless-stopped
+    depends_on:
+      - pgbouncer
+      - redis
+    env_file:
+      - .env.example
+    environment:
+      APP_PORT: "8080"
+      DATABASE_URL: postgres://portal_user:${POSTGRES_PASSWORD:-portal_dev_password}@pgbouncer:6432/smpn29_portal?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      MOODLE_UPSTREAM_LOG_PATH: /var/log/nginx/moodle_upstream.log
+    volumes:
+      - ./logs/moodle_upstream.log:/var/log/nginx/moodle_upstream.log:ro
+
+  gateway:
+    build:
+      context: .
+      args:
+        SERVICE: gateway
+    restart: unless-stopped
+    depends_on:
+      - auth-service
+      - academic-service
+      - ops-service
+      - worker-service
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env.example
+    environment:
+      APP_PORT: "8080"
+      AUTH_SERVICE_URL: http://auth-service:8080
+      ACADEMIC_SERVICE_URL: http://academic-service:8080
+      OPS_SERVICE_URL: http://ops-service:8080
+      WORKER_SERVICE_URL: http://worker-service:8080
+
+volumes:
+  pgdata:
+  redisdata:
