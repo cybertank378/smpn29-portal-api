@@ -39,6 +39,7 @@ services:
       retries: 3
     networks:
       - dokploy-network
+      - smpn29-network
 
   smpn29-auth-svc:
     build:
@@ -70,6 +71,7 @@ services:
     networks:
       - dokploy-network
       - smpn29-db-network
+      - smpn29-network
 
   smpn29-academic-svc:
     build:
@@ -95,6 +97,7 @@ services:
     networks:
       - dokploy-network
       - smpn29-db-network
+      - smpn29-network
 
   smpn29-ops-svc:
     build:
@@ -123,6 +126,7 @@ services:
     networks:
       - dokploy-network
       - smpn29-db-network
+      - smpn29-network
 
   smpn29-portal-worker:
     build:
@@ -159,9 +163,12 @@ services:
     networks:
       - dokploy-network
       - smpn29-db-network
+      - smpn29-network
 
 networks:
   dokploy-network:
     external: true
   smpn29-db-network:
+    external: true
+  smpn29-network:
     external: true
