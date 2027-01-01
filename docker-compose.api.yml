@@ -16,6 +16,7 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-production}
       APP_PORT: "8090"
+      JWT_SECRET: ${JWT_SECRET}
       REDIS_URL: ${REDIS_URL}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://www.smpn29jkt.sch.id,https://smpn29jkt.sch.id}
       COOKIE_DOMAIN: ${COOKIE_DOMAIN:-.smpn29jkt.sch.id}
@@ -23,6 +24,14 @@ services:
       ACADEMIC_SERVICE_URL: http://smpn29-academic-svc:8082
       OPS_SERVICE_URL: http://smpn29-ops-svc:8083
       WORKER_SERVICE_URL: http://smpn29-portal-worker:8084
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=dokploy-network"
+      - "traefik.http.routers.smpn29-api.rule=Host(`${API_DOMAIN:-api.smpn29jkt.sch.id}`)"
+      - "traefik.http.routers.smpn29-api.priority=20"
+      - "traefik.http.routers.smpn29-api.entrypoints=${TRAEFIK_ENTRYPOINTS:-web}"
+      - "traefik.http.routers.smpn29-api.service=smpn29-api-svc"
+      - "traefik.http.services.smpn29-api-svc.loadbalancer.server.port=8090"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8090/health || exit 1"]
       interval: 15s
