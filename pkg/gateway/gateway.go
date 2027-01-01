@@ -165,10 +165,15 @@ func NewApp(cfg Config, log *slog.Logger) *fiber.App {
 		return c.Next()
 	})
 
-	// Endpoint observability & OpenAPI
+	// Endpoint observability, OpenAPI & Swagger UI
+	app.Get("/", func(c *fiber.Ctx) error {
+		return c.Redirect("/swagger", fiber.StatusFound)
+	})
 	app.Get("/health", parallelHealthHandler(cfg))
 	app.Get("/metrics", recorder.Handler())
 	app.Get("/openapi.json", openAPIHandler)
+	app.Get("/swagger", swaggerUIHandler)
+	app.Get("/docs", swaggerUIHandler)
 
 	// Streaming reverse proxy handler (tidak men-buffer body file R2 ke RAM, tidak auto-follow 302)
 	authProxy := makeStreamingProxy(cfg.AuthServiceURL, log)
