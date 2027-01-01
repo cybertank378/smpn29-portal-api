@@ -1,6 +1,10 @@
 package gateway
 
-import "github.com/gofiber/fiber/v2"
+import (
+	"strings"
+
+	"github.com/gofiber/fiber/v2"
+)
 
 const swaggerUIHTML = `<!DOCTYPE html>
 <html lang="id">
@@ -19,6 +23,7 @@ const swaggerUIHTML = `<!DOCTYPE html>
       dom_id: "#swagger-ui",
       persistAuthorization: true,
       displayRequestDuration: true,
+      docExpansion: "list",
       filter: true,
     });
   </script>
@@ -188,5 +193,92 @@ func openAPIHandler(c *fiber.Ctx) error {
 			},
 		},
 	}
+	// Kelompokkan setiap operasi ke dalam block/tag Swagger UI secara otomatis
+	// agar endpoint tidak bercampur di bawah "default".
+	if paths, ok := spec["paths"].(fiber.Map); ok {
+		for path, methodsRaw := range paths {
+			tag := resolveSwaggerTag(path)
+			methods, ok := methodsRaw.(fiber.Map)
+			if !ok {
+				continue
+			}
+			for _, opRaw := range methods {
+				if op, ok := opRaw.(fiber.Map); ok {
+					op["tags"] = []string{tag}
+				}
+			}
+		}
+	}
+
+	spec["tags"] = []fiber.Map{
+		{"name": "System", "description": "Healthcheck gateway, downstream, dan metrik Prometheus"},
+		{"name": "Auth", "description": "Autentikasi OIDC SSO, JWT Bearer, dan sinkronisasi user Moodle"},
+		{"name": "Admin", "description": "Manajemen user, role RBAC, relasi orang tua-anak, dan audit log"},
+		{"name": "Executive", "description": "Dashboard Kepala Sekolah, approval center, EWS, dan supervisi/PKKS"},
+		{"name": "Curriculum", "description": "Jadwal anti-bentrok, perangkat ajar, e-Rapor, dan nilai ujian"},
+		{"name": "Student Affairs", "description": "Presensi, poin kedisiplinan, ekskul, prestasi, PPDB/MPLS, dan rujukan BK"},
+		{"name": "Counseling (BK)", "description": "Log konseling BK terisolasi RBAC ketat dan daftar siswa at-risk"},
+		{"name": "Teacher", "description": "Jadwal harian guru, jurnal mengajar, perangkat ajar, dan presensi mapel"},
+		{"name": "Homeroom", "description": "Daftar siswa dan validasi izin rombel Wali Kelas"},
+		{"name": "Student", "description": "Overview dan e-Rapor pribadi siswa"},
+		{"name": "Parent", "description": "Profil anak tertaut dan pengajuan izin online orang tua"},
+		{"name": "Reports", "description": "Laporan presensi bulanan/semester dan laporan nilai ujian (JSON/CSV)"},
+		{"name": "Moodle Bridge", "description": "Proxy kursus, tugas, dan nilai Moodle (Redis stale-while-revalidate)"},
+		{"name": "Public", "description": "Portal publik CMS, verifikasi QR surat, dan pengaduan publik"},
+		{"name": "CMS / Humas", "description": "Pengelolaan artikel, banner, pengumuman, alumni, dan moderasi feedback"},
+		{"name": "Administration (TU)", "description": "Data induk SIS, GTK, E-Persuratan, serta bulk import/export CSV"},
+		{"name": "Facilities (Sarpras)", "description": "Inventaris aset, tiket kerusakan, booking ruang, dan log lab"},
+		{"name": "Library & Lab", "description": "Katalog buku, sirkulasi peminjaman, dan bulk import/export CSV"},
+		{"name": "Files (R2)", "description": "Upload dan streaming dokumen privat Cloudflare R2"},
+		{"name": "Worker & Monitor", "description": "Live traffic monitor Moodle, burst scan presensi, dan manajemen DLQ"},
+	}
+
 	return c.JSON(spec)
+}
+
+func resolveSwaggerTag(path string) string {
+	switch {
+	case path == "/health" || path == "/metrics":
+		return "System"
+	case strings.HasPrefix(path, "/api/v1/admin/dlq"), path == "/api/v1/monitor", path == "/api/v1/attendance/scan":
+		return "Worker & Monitor"
+	case strings.HasPrefix(path, "/api/v1/auth/"):
+		return "Auth"
+	case strings.HasPrefix(path, "/api/v1/admin/"):
+		return "Admin"
+	case strings.HasPrefix(path, "/api/v1/executive/"):
+		return "Executive"
+	case strings.HasPrefix(path, "/api/v1/curriculum/"):
+		return "Curriculum"
+	case strings.HasPrefix(path, "/api/v1/student-affairs/"):
+		return "Student Affairs"
+	case strings.HasPrefix(path, "/api/v1/counseling/"):
+		return "Counseling (BK)"
+	case strings.HasPrefix(path, "/api/v1/teacher/"):
+		return "Teacher"
+	case strings.HasPrefix(path, "/api/v1/homeroom/"):
+		return "Homeroom"
+	case strings.HasPrefix(path, "/api/v1/student/"):
+		return "Student"
+	case strings.HasPrefix(path, "/api/v1/parent/"):
+		return "Parent"
+	case strings.HasPrefix(path, "/api/v1/reports/"):
+		return "Reports"
+	case strings.HasPrefix(path, "/api/v1/moodle-bridge/"):
+		return "Moodle Bridge"
+	case strings.HasPrefix(path, "/api/v1/public/"):
+		return "Public"
+	case strings.HasPrefix(path, "/api/v1/cms/"):
+		return "CMS / Humas"
+	case strings.HasPrefix(path, "/api/v1/administration/"):
+		return "Administration (TU)"
+	case strings.HasPrefix(path, "/api/v1/facilities/"):
+		return "Facilities (Sarpras)"
+	case strings.HasPrefix(path, "/api/v1/library/"):
+		return "Library & Lab"
+	case strings.HasPrefix(path, "/api/v1/files/"):
+		return "Files (R2)"
+	default:
+		return "System"
+	}
 }
