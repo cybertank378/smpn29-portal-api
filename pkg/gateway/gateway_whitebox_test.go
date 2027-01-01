@@ -125,3 +125,35 @@ func TestMemoryLimiter_Allow_Whitebox(t *testing.T) {
 		}
 	})
 }
+
+func TestGateway_SwaggerUIAndRootRedirect(t *testing.T) {
+	// Arrange
+	app := NewApp(Config{}, nil)
+
+	// Act: root redirects to /swagger
+	rootResp, err := app.Test(httptest.NewRequest(http.MethodGet, "/", nil))
+	if err != nil {
+		t.Fatalf("GET / gagal: %v", err)
+	}
+	defer func() { _ = rootResp.Body.Close() }()
+
+	// Assert
+	if rootResp.StatusCode != http.StatusFound || rootResp.Header.Get("Location") != "/swagger" {
+		t.Fatalf("diharapkan redirect 302 ke /swagger, dapat status=%d location=%q", rootResp.StatusCode, rootResp.Header.Get("Location"))
+	}
+
+	// Act: /swagger renders Swagger UI HTML
+	swagResp, err := app.Test(httptest.NewRequest(http.MethodGet, "/swagger", nil))
+	if err != nil {
+		t.Fatalf("GET /swagger gagal: %v", err)
+	}
+	defer func() { _ = swagResp.Body.Close() }()
+
+	// Assert
+	if swagResp.StatusCode != http.StatusOK {
+		t.Fatalf("diharapkan HTTP 200 untuk /swagger, dapat %d", swagResp.StatusCode)
+	}
+	if ct := swagResp.Header.Get("Content-Type"); ct != "text/html; charset=utf-8" {
+		t.Fatalf("Content-Type tidak sesuai: %s", ct)
+	}
+}
