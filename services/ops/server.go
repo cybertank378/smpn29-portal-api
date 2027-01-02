@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	sharedmw "github.com/smpn29jkt/smpn29-portal-api/pkg/middleware"
+	opshybrid "github.com/smpn29jkt/smpn29-portal-api/services/ops/internal/adapter/hybrid"
 	opslocalfs "github.com/smpn29jkt/smpn29-portal-api/services/ops/internal/adapter/localfs"
 	opspg "github.com/smpn29jkt/smpn29-portal-api/services/ops/internal/adapter/postgres"
 	opsr2 "github.com/smpn29jkt/smpn29-portal-api/services/ops/internal/adapter/r2"
@@ -41,7 +42,44 @@ func Register(
 ) error {
 	var storage domain.ObjectStorage
 	driver := strings.ToLower(strings.TrimSpace(cfg.StorageDriver))
-	if driver == "" || driver == "local" {
+	hasR2 := cfg.R2Endpoint != "" && cfg.R2AccessKeyID != "" && cfg.R2SecretAccessKey != "" && cfg.R2Bucket != ""
+
+	buildR2 := func() (domain.ObjectStorage, error) {
+		if !hasR2 {
+			return nil, nil
+		}
+		return opsr2.New(opsr2.Config{
+			Endpoint:        cfg.R2Endpoint,
+			AccessKeyID:     cfg.R2AccessKeyID,
+			SecretAccessKey: cfg.R2SecretAccessKey,
+			Bucket:          cfg.R2Bucket,
+			Region:          cfg.R2Region,
+		})
+	}
+
+	switch driver {
+	case "hybrid":
+		localClient, err := opslocalfs.NewClient(cfg.LocalStorageDir)
+		if err != nil {
+			return err
+		}
+		r2Client, err := buildR2()
+		if err != nil {
+			return err
+		}
+		hybridClient, err := opshybrid.NewClient(localClient, r2Client)
+		if err != nil {
+			return err
+		}
+		storage = hybridClient
+		if log != nil {
+			if r2Client != nil {
+				log.Info("ops-service menggunakan hybrid storage (keuangan -> localfs, lainnya -> R2)", slog.String("dir", cfg.LocalStorageDir))
+			} else {
+				log.Warn("STORAGE_DRIVER=hybrid tetapi kredensial R2 belum lengkap; seluruh file sementara diarahkan ke localfs", slog.String("dir", cfg.LocalStorageDir))
+			}
+		}
+	case "", "local":
 		localClient, err := opslocalfs.NewClient(cfg.LocalStorageDir)
 		if err != nil {
 			return err
@@ -50,20 +88,16 @@ func Register(
 		if log != nil {
 			log.Info("ops-service menggunakan penyimpanan file lokal", slog.String("dir", cfg.LocalStorageDir))
 		}
-	} else if cfg.R2Endpoint != "" && cfg.R2AccessKeyID != "" && cfg.R2SecretAccessKey != "" && cfg.R2Bucket != "" {
-		r2Client, err := opsr2.New(opsr2.Config{
-			Endpoint:        cfg.R2Endpoint,
-			AccessKeyID:     cfg.R2AccessKeyID,
-			SecretAccessKey: cfg.R2SecretAccessKey,
-			Bucket:          cfg.R2Bucket,
-			Region:          cfg.R2Region,
-		})
+	default:
+		r2Client, err := buildR2()
 		if err != nil {
 			return err
 		}
-		storage = r2Client
-	} else if log != nil {
-		log.Warn("konfigurasi Cloudflare R2 belum lengkap; endpoint /api/v1/files/:id akan mengembalikan 503")
+		if r2Client != nil {
+			storage = r2Client
+		} else if log != nil {
+			log.Warn("konfigurasi Cloudflare R2 belum lengkap; endpoint /api/v1/files/:id akan mengembalikan 503")
+		}
 	}
 
 	repo := opspg.NewRepository(pgPool)
