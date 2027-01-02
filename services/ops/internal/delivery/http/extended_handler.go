@@ -369,10 +369,17 @@ func (h *Handler) UploadFile(c *fiber.Ctx) error {
 		return writeError(c, fiber.StatusBadRequest, "INVALID_FILE_CONTENT", "Isi file tidak sesuai dengan format PDF, JPEG, PNG, atau WebP yang diizinkan.")
 	}
 
-	objectKey := fmt.Sprintf("private/%s/%s%s", time.Now().Format("2006/01"), uuid.NewString(), safeExt)
+	// Prefix "finance/" mengarahkan dokumen keuangan/SPJ ke penyimpanan lokal privat (localfs)
+	// pada mode STORAGE_DRIVER=hybrid; dokumen lainnya disimpan di Cloudflare R2.
+	prefix := "private"
+	switch strings.ToLower(strings.TrimSpace(c.FormValue("category"))) {
+	case "finance", "finance_receipt", "finance_spj", "spj":
+		prefix = "finance"
+	}
+	objectKey := fmt.Sprintf("%s/%s/%s%s", prefix, time.Now().Format("2006/01"), uuid.NewString(), safeExt)
 	reader := io.MultiReader(bytes.NewReader(head[:n]), f)
 	if err := h.storage.PutObject(c.UserContext(), objectKey, sniffedType, reader, fileHeader.Size); err != nil {
-		return writeError(c, fiber.StatusBadGateway, "STORAGE_UPLOAD_ERROR", "Gagal mengunggah dokumen ke Cloudflare R2.")
+		return writeError(c, fiber.StatusBadGateway, "STORAGE_UPLOAD_ERROR", "Gagal mengunggah dokumen ke storage.")
 	}
 
 	return c.Status(fiber.StatusCreated).JSON(fiber.Map{
