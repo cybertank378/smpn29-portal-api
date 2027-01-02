@@ -191,15 +191,16 @@ type LibraryLoan struct {
 
 // Private Files (Cloudflare R2)
 type FileMetadata struct {
-	ID          string
-	ObjectKey   string
-	FileName    string
-	MimeType    string
-	FileSize    int64
-	Source      string // "teaching_document", "report_card", "letter"
-	OwnerUserID string
-	ClassID     string
-	IsPublished bool
+	ID            string
+	ObjectKey     string
+	FileName      string
+	MimeType      string
+	FileSize      int64
+	Source        string // "teaching_document", "report_card", "letter"
+	OwnerUserID   string
+	ClassID       string
+	IsPublished   bool
+	ParentUserIDs []string
 }
 
 // ObjectStream menyimpan stream objek R2.
@@ -214,11 +215,11 @@ func CanReadFile(userID string, roles, perms []string, scopeClassID *string, met
 	if slices.Contains(perms, "*") || slices.Contains(roles, "PRINCIPAL") {
 		return true
 	}
-	if meta.OwnerUserID != "" && meta.OwnerUserID == userID {
-		return true
-	}
 	switch meta.Source {
 	case "teaching_document":
+		if meta.OwnerUserID != "" && meta.OwnerUserID == userID {
+			return true
+		}
 		return slices.Contains(perms, "curriculum.manage") || slices.Contains(roles, "VICE_PRINCIPAL_CURRICULUM")
 	case "report_card":
 		if slices.Contains(perms, "curriculum.manage") || slices.Contains(roles, "VICE_PRINCIPAL_CURRICULUM") {
@@ -227,11 +228,33 @@ func CanReadFile(userID string, roles, perms []string, scopeClassID *string, met
 		if slices.Contains(roles, "HOMEROOM_TEACHER") && scopeClassID != nil && *scopeClassID != "" && *scopeClassID == meta.ClassID {
 			return true
 		}
+		if meta.IsPublished && meta.OwnerUserID != "" && meta.OwnerUserID == userID {
+			return true
+		}
+		if meta.IsPublished && slices.Contains(roles, "PARENT") && slices.Contains(meta.ParentUserIDs, userID) {
+			return true
+		}
 		return false
 	case "letter":
+		if meta.OwnerUserID != "" && meta.OwnerUserID == userID {
+			return true
+		}
 		return slices.Contains(perms, "letters.manage") || slices.Contains(roles, "ADMIN_STAFF")
+	case "finance_receipt":
+		return slices.Contains(roles, "TREASURER") ||
+			slices.Contains(roles, "PRINCIPAL") ||
+			slices.Contains(perms, "finance.read") ||
+			slices.Contains(perms, "finance.manage")
+	case "finance_spj":
+		if meta.OwnerUserID != "" && meta.OwnerUserID == userID {
+			return true
+		}
+		return slices.Contains(roles, "TREASURER") ||
+			slices.Contains(roles, "PRINCIPAL") ||
+			slices.Contains(perms, "finance.read") ||
+			slices.Contains(perms, "finance.manage")
 	default:
-		return false
+		return meta.OwnerUserID != "" && meta.OwnerUserID == userID
 	}
 }
 
@@ -273,4 +296,15 @@ type OpsRepository interface {
 
 	// Files
 	FindFileMetadata(ctx context.Context, id string) (FileMetadata, error)
+}
+
+// ParentOpsRepository mendefinisikan operasi database pendukung portal Orang Tua pada ops-service.
+type ParentOpsRepository interface {
+	IsParentOfStudent(ctx context.Context, parentUserID, studentID string) (bool, error)
+	ListChildLibraryLoans(ctx context.Context, studentID string, p Pagination) ([]LibraryLoan, int, error)
+}
+
+// StudentOpsRepository mendefinisikan operasi database pendukung portal Siswa pada ops-service.
+type StudentOpsRepository interface {
+	ListStudentLibraryLoans(ctx context.Context, borrowerUserID, status string, p Pagination) ([]LibraryLoan, int, error)
 }

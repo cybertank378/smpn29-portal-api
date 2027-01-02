@@ -94,3 +94,58 @@ func TestAttendanceWorkerBatchAndDLQ(t *testing.T) {
 		t.Fatalf("diharapkan 1 item di DLQ, dapat %d", len(qFail.queues[domain.AttendanceDLQ]))
 	}
 }
+
+type fakeParentLookup struct {
+	ids []string
+}
+
+func (f fakeParentLookup) FindParentUserIDs(_ context.Context, _ string) ([]string, error) {
+	return f.ids, nil
+}
+
+func TestAttendanceAndLeaveParentNotifications(t *testing.T) {
+	silentLog := slog.New(slog.NewTextHandler(io.Discard, nil))
+	q := newMemQueue()
+	writer := &fakeBatchWriter{}
+	parents := fakeParentLookup{ids: []string{"parent-1", "parent-2"}}
+
+	scanBytes, _ := json.Marshal(domain.AttendanceScan{
+		StudentID: "student-1",
+		Timestamp: time.Now(),
+		Method:    "QR",
+		DeviceID:  "gate-1",
+		Status:    "LATE",
+	})
+	_ = q.Push(context.Background(), domain.AttendanceBurstQueue, scanBytes)
+
+	w := NewAttendanceWorker(q, writer, 10, time.Second, silentLog)
+	w.SetParentLookup(parents)
+	if n := w.FlushOnce(context.Background()); n != 1 {
+		t.Fatalf("diharapkan 1 scan terproses, dapat %d", n)
+	}
+
+	if err := EnqueueLeaveDecisionNotification(context.Background(), q, parents, "leave-1", "student-1", "APPROVED"); err != nil {
+		t.Fatalf("gagal enqueue notifikasi izin: %v", err)
+	}
+
+	if len(q.queues[domain.AsyncJobsQueue]) != 2 {
+		t.Fatalf("diharapkan 2 job di queue:jobs:async, dapat %d", len(q.queues[domain.AsyncJobsQueue]))
+	}
+
+	var attJob, leaveJob domain.AsyncJob
+	_ = json.Unmarshal(q.queues[domain.AsyncJobsQueue][0], &attJob)
+	_ = json.Unmarshal(q.queues[domain.AsyncJobsQueue][1], &leaveJob)
+
+	if attJob.Type != domain.JobNotifyBroadcast || attJob.Payload["category"] != "ATTENDANCE" {
+		t.Fatalf("job presensi tidak sesuai: %+v", attJob)
+	}
+	if _, ok := attJob.Payload["parentUserIds"]; !ok {
+		t.Fatalf("payload presensi harus menyertakan parentUserIds: %+v", attJob.Payload)
+	}
+	if leaveJob.Type != domain.JobNotifyBroadcast || leaveJob.Payload["category"] != "LEAVE" {
+		t.Fatalf("job izin tidak sesuai: %+v", leaveJob)
+	}
+	if _, ok := leaveJob.Payload["parentUserIds"]; !ok {
+		t.Fatalf("payload izin harus menyertakan parentUserIds: %+v", leaveJob.Payload)
+	}
+}

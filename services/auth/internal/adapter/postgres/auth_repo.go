@@ -136,7 +136,7 @@ func (r *AuthRepository) loadRoles(ctx context.Context, user *domain.AuthUser) e
 		SELECT ro.code, ur.scope_class_id::text
 		FROM user_roles ur
 		INNER JOIN roles ro ON ro.id = ur.role_id
-		WHERE ur.user_id = $1::uuid
+		WHERE ur.user_id = $1::uuid AND ro.is_active = TRUE
 		ORDER BY ro.code ASC
 	`, user.ID)
 	if err != nil {
@@ -167,8 +167,35 @@ func (r *AuthRepository) loadRoles(ctx context.Context, user *domain.AuthUser) e
 		return fmt.Errorf("kesalahan iterasi user_roles: %w", err)
 	}
 
+	// Muat seluruh permission langsung dari PostgreSQL (Database-Driven RBAC)
+	permRows, err := r.pool.Query(ctx, `
+		SELECT DISTINCT p.code
+		FROM user_roles ur
+		INNER JOIN roles ro ON ro.id = ur.role_id
+		INNER JOIN role_permissions rp ON rp.role_id = ro.id
+		INNER JOIN permissions p ON p.id = rp.permission_id
+		WHERE ur.user_id = $1::uuid AND ro.is_active = TRUE
+		ORDER BY p.code ASC
+	`, user.ID)
+	if err != nil {
+		return fmt.Errorf("gagal memuat role_permissions: %w", err)
+	}
+	defer permRows.Close()
+
+	perms := make([]string, 0)
+	for permRows.Next() {
+		var code string
+		if err := permRows.Scan(&code); err != nil {
+			return fmt.Errorf("gagal membaca baris permission: %w", err)
+		}
+		perms = append(perms, code)
+	}
+	if err := permRows.Err(); err != nil {
+		return fmt.Errorf("kesalahan iterasi permission: %w", err)
+	}
+
 	user.Roles = roles
-	user.Permissions = domain.PermissionsForRoles(roles)
+	user.Permissions = perms
 	user.ScopeClassID = scopeClassID
 	return nil
 }

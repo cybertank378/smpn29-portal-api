@@ -12,7 +12,7 @@ import (
 
 // RegisterDLQRoutes memasang endpoint monitoring & retry manual Dead-Letter Queue khusus ADMIN.
 func RegisterDLQRoutes(app *fiber.App, requireAuth fiber.Handler, rdb *goredis.Client) {
-	admin := app.Group("/api/v1/admin", requireAuth, sharedmw.RequirePermission("admin:manage"))
+	admin := app.Group("/api/v1/admin", requireAuth, sharedmw.RequirePermission("admin.manage"))
 
 	admin.Get("/dlq", func(c *fiber.Ctx) error {
 		if rdb == nil {

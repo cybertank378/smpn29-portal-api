@@ -3,12 +3,14 @@ package ops
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	sharedmw "github.com/smpn29jkt/smpn29-portal-api/pkg/middleware"
+	opslocalfs "github.com/smpn29jkt/smpn29-portal-api/services/ops/internal/adapter/localfs"
 	opspg "github.com/smpn29jkt/smpn29-portal-api/services/ops/internal/adapter/postgres"
 	opsr2 "github.com/smpn29jkt/smpn29-portal-api/services/ops/internal/adapter/r2"
 	opshttp "github.com/smpn29jkt/smpn29-portal-api/services/ops/internal/delivery/http"
@@ -18,6 +20,8 @@ import (
 // Config menyimpan parameter inisialisasi microservice ops-service.
 type Config struct {
 	JWTSecret         string
+	StorageDriver     string
+	LocalStorageDir   string
 	R2Endpoint        string
 	R2AccessKeyID     string
 	R2SecretAccessKey string
@@ -36,7 +40,17 @@ func Register(
 	pingFn func(ctx context.Context) (pgUp bool, redisUp bool),
 ) error {
 	var storage domain.ObjectStorage
-	if cfg.R2Endpoint != "" && cfg.R2AccessKeyID != "" && cfg.R2SecretAccessKey != "" && cfg.R2Bucket != "" {
+	driver := strings.ToLower(strings.TrimSpace(cfg.StorageDriver))
+	if driver == "" || driver == "local" {
+		localClient, err := opslocalfs.NewClient(cfg.LocalStorageDir)
+		if err != nil {
+			return err
+		}
+		storage = localClient
+		if log != nil {
+			log.Info("ops-service menggunakan penyimpanan file lokal", slog.String("dir", cfg.LocalStorageDir))
+		}
+	} else if cfg.R2Endpoint != "" && cfg.R2AccessKeyID != "" && cfg.R2SecretAccessKey != "" && cfg.R2Bucket != "" {
 		r2Client, err := opsr2.New(opsr2.Config{
 			Endpoint:        cfg.R2Endpoint,
 			AccessKeyID:     cfg.R2AccessKeyID,
@@ -93,7 +107,17 @@ func Register(
 	}
 
 	handler.RegisterRoutes(app, requireAuth, healthFn)
+	opshttp.RegisterPublicCalendarRoutes(app, repo, cache)
+	opshttp.RegisterNotificationsRoutes(app, requireAuth, repo)
 	opshttp.RegisterBulkRoutes(app, requireAuth, repo)
+	opshttp.RegisterTUMutationsRoutes(app, requireAuth, repo)
+	opshttp.RegisterIncomingLettersRoutes(app, requireAuth, repo)
+	opshttp.RegisterFinanceRoutes(app, requireAuth, repo)
+	opshttp.RegisterFinanceBKURoutes(app, requireAuth, repo)
+	opshttp.RegisterFinanceReportsRoutes(app, requireAuth, repo)
+	opshttp.RegisterFinanceSPJRoutes(app, requireAuth, repo)
 	opshttp.RegisterRolesCompleteRoutes(app, requireAuth, repo, cache)
+	opshttp.RegisterRoomsRoutes(app, requireAuth, repo, cache)
+	opshttp.RegisterMasterLookupRoutes(app, requireAuth, repo, cache)
 	return nil
 }

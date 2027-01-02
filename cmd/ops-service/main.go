@@ -80,6 +80,8 @@ func main() {
 
 	if err := opssvc.Register(app, opssvc.Config{
 		JWTSecret:         cfg.JWTSecret,
+		StorageDriver:     cfg.StorageDriver,
+		LocalStorageDir:   cfg.LocalStorageDir,
 		R2Endpoint:        cfg.R2Endpoint,
 		R2AccessKeyID:     cfg.R2AccessKeyID,
 		R2SecretAccessKey: cfg.R2SecretAccessKey,

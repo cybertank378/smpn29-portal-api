@@ -16,6 +16,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/smpn29jkt/smpn29-portal-api/services/worker/internal/domain"
 )
@@ -34,6 +36,7 @@ type ProviderConfig struct {
 	R2Bucket          string
 	R2Region          string
 	HTTPClient        *http.Client
+	PGPool            *pgxpool.Pool
 }
 
 // Providers mengimplementasikan handler konkret untuk NOTIFY_BROADCAST, SYNC_MOODLE_COHORT,
@@ -42,6 +45,7 @@ type Providers struct {
 	cfg        ProviderConfig
 	httpClient *http.Client
 	s3Client   *s3.Client
+	pgPool     *pgxpool.Pool
 	log        *slog.Logger
 }
 
@@ -75,14 +79,66 @@ func NewProviders(cfg ProviderConfig, log *slog.Logger) *Providers {
 		cfg:        cfg,
 		httpClient: client,
 		s3Client:   r2Client,
+		pgPool:     cfg.PGPool,
 		log:        log,
 	}
 }
 
-// HandleNotifyBroadcast mengirim notifikasi WA/Email melalui webhook HTTP eksternal.
+// insertInAppNotifications menyisipkan notifikasi in-app secara batch idempoten untuk penerima userIds.
+func (p *Providers) insertInAppNotifications(ctx context.Context, job domain.AsyncJob) error {
+	if p.pgPool == nil {
+		return nil
+	}
+	userIDs := stringSliceField(job.Payload, "userIds")
+	if len(userIDs) == 0 {
+		userIDs = stringSliceField(job.Payload, "parentUserIds")
+	}
+	if len(userIDs) == 0 {
+		return nil
+	}
+	title := stringField(job.Payload, "title")
+	if title == "" {
+		title = "Pemberitahuan Sekolah"
+	}
+	body := stringField(job.Payload, "message")
+	category := strings.ToUpper(stringField(job.Payload, "category"))
+	switch category {
+	case "ATTENDANCE", "LEAVE", "GRADE", "ANNOUNCEMENT", "SYSTEM":
+	default:
+		category = "SYSTEM"
+	}
+	entityType := stringField(job.Payload, "entityType")
+	entityID := stringField(job.Payload, "entityId")
+
+	qCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	batch := &pgx.Batch{}
+	for _, uid := range userIDs {
+		batch.Queue(`
+			INSERT INTO notifications (user_id, title, body, category, entity_type, entity_id)
+			VALUES ($1::uuid, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''))
+			ON CONFLICT DO NOTHING
+		`, uid, title, body, category, entityType, entityID)
+	}
+	res := p.pgPool.SendBatch(qCtx, batch)
+	defer func() { _ = res.Close() }()
+	for range userIDs {
+		if _, err := res.Exec(); err != nil {
+			return fmt.Errorf("gagal menyisipkan notifikasi in-app: %w", err)
+		}
+	}
+	p.log.Info("notifikasi in-app tersimpan", slog.String("job_id", job.ID), slog.Int("count", len(userIDs)))
+	return nil
+}
+
+// HandleNotifyBroadcast mengirim notifikasi in-app (PostgreSQL) dan/atau webhook HTTP eksternal.
 func (p *Providers) HandleNotifyBroadcast(ctx context.Context, job domain.AsyncJob) error {
+	if err := p.insertInAppNotifications(ctx, job); err != nil {
+		return err
+	}
 	if p.cfg.NotifyWebhookURL == "" {
-		p.log.Warn("NOTIFY_WEBHOOK_URL belum dikonfigurasi, job NOTIFY_BROADCAST dilewati",
+		p.log.Warn("NOTIFY_WEBHOOK_URL belum dikonfigurasi, webhook NOTIFY_BROADCAST dilewati",
 			slog.String("job_id", job.ID))
 		return nil
 	}
@@ -282,6 +338,30 @@ func BuildMinimalRaporPDF(studentName, className, semester string) []byte {
 	}
 	buf.WriteString(fmt.Sprintf("trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(offsets)+1, xrefOffset))
 	return buf.Bytes()
+}
+
+func stringSliceField(m map[string]any, key string) []string {
+	if m == nil {
+		return nil
+	}
+	raw, ok := m[key]
+	if !ok || raw == nil {
+		return nil
+	}
+	switch v := raw.(type) {
+	case []string:
+		return v
+	case []any:
+		out := make([]string, 0, len(v))
+		for _, item := range v {
+			if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+				out = append(out, strings.TrimSpace(s))
+			}
+		}
+		return out
+	default:
+		return nil
+	}
 }
 
 func stringField(m map[string]any, key string) string {

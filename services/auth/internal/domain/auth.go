@@ -161,7 +161,8 @@ func (u AuthUser) HasPermission(perm string) bool {
 
 var rolePermissionsMap = map[string][]string{
 	"ADMIN":                          {"*"},
-	"PRINCIPAL":                      {"dashboard.view", "executive.view", "approvals.manage", "class.all", "reports.view", "counseling.read"},
+	"PRINCIPAL":                      {"dashboard.view", "executive.view", "approvals.manage", "class.all", "reports.view", "counseling.read", "finance.read"},
+	"TREASURER":                      {"dashboard.view", "finance.manage", "finance.read", "reports.view"},
 	"VICE_PRINCIPAL_CURRICULUM":      {"dashboard.view", "curriculum.manage", "schedules.manage", "class.all", "reports.view"},
 	"VICE_PRINCIPAL_STUDENT_AFFAIRS": {"dashboard.view", "students.manage", "discipline.manage", "extracurriculars.manage", "class.all"},
 	"VICE_PRINCIPAL_FACILITIES":      {"dashboard.view", "facilities.manage", "assets.manage", "bookings.manage"},
