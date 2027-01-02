@@ -218,8 +218,8 @@ func Load() (Config, error) {
 		WorkerServiceURL:   strings.TrimRight(getString("WORKER_SERVICE_URL", defaultWorkerServiceURL), "/"),
 	}
 
-	if cfg.StorageDriver != "local" && cfg.StorageDriver != "r2" {
-		return Config{}, fmt.Errorf("konfigurasi STORAGE_DRIVER tidak valid: %q (gunakan 'local' atau 'r2')", cfg.StorageDriver)
+	if cfg.StorageDriver != "local" && cfg.StorageDriver != "r2" && cfg.StorageDriver != "hybrid" {
+		return Config{}, fmt.Errorf("konfigurasi STORAGE_DRIVER tidak valid: %q (gunakan 'hybrid', 'local', atau 'r2')", cfg.StorageDriver)
 	}
 
 	if cfg.AppEnv == "production" && len(cfg.JWTSecret) < 32 {
