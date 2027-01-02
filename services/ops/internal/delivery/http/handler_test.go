@@ -169,3 +169,84 @@ func TestOpsFileStreamingRBACAndPagination(t *testing.T) {
 		t.Fatalf("library books gagal: err=%v status=%d", err, resp.StatusCode)
 	}
 }
+
+type stubStudentOpsRepo struct {
+	stubOpsRepo
+	lastBorrowerID string
+	lastStatus     string
+	loans          []domain.LibraryLoan
+}
+
+func (s *stubStudentOpsRepo) ListStudentLibraryLoans(_ context.Context, borrowerUserID, status string, _ domain.Pagination) ([]domain.LibraryLoan, int, error) {
+	s.lastBorrowerID = borrowerUserID
+	s.lastStatus = status
+	return s.loans, len(s.loans), nil
+}
+
+func TestOpsStudentLibraryLoansAndUnpublishedReportCard(t *testing.T) {
+	now := time.Now().UTC()
+	injectStudent := func(c *fiber.Ctx) error {
+		c.Locals(sharedmw.PrincipalContextKey, sharedmw.Principal{
+			ID:    "siswa-1",
+			Roles: []string{"STUDENT"},
+		})
+		return c.Next()
+	}
+
+	// 1. Isolasi peminjaman buku siswa (borrower_user_id = p.ID) + filter status
+	repo := &stubStudentOpsRepo{
+		loans: []domain.LibraryLoan{
+			{ID: "ln-1", BookID: "bk-1", BookTitle: "Matematika", BorrowedAt: now, DueAt: now.Add(7 * 24 * time.Hour), Status: "BORROWED", FineAmount: 0},
+		},
+	}
+	appLoans := fiber.New()
+	NewHandler(repo, nil, stubStorage{}).RegisterRoutes(appLoans, injectStudent, func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusOK) })
+
+	resp, err := appLoans.Test(httptest.NewRequest(http.MethodGet, "/api/v1/student/library-loans?status=BORROWED&page=1&limit=10", nil))
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("diharapkan 200, dapat err=%v status=%d", err, resp.StatusCode)
+	}
+	if repo.lastBorrowerID != "siswa-1" || repo.lastStatus != "BORROWED" {
+		t.Fatalf("filter siswa tidak sesuai: borrower=%s status=%s", repo.lastBorrowerID, repo.lastStatus)
+	}
+
+	resp, _ = appLoans.Test(httptest.NewRequest(http.MethodGet, "/api/v1/student/library-loans?status=INVALID", nil))
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status=INVALID seharusnya 400, dapat %d", resp.StatusCode)
+	}
+
+	// 2. Proteksi e-Rapor milik sendiri yang belum dipublikasikan -> 403
+	appUnpub := fiber.New()
+	NewHandler(&stubOpsRepo{
+		fileMeta: domain.FileMetadata{
+			ID:          "rc-unpub",
+			Source:      "report_card",
+			OwnerUserID: "siswa-1",
+			ClassID:     "class-7a",
+			IsPublished: false,
+		},
+	}, nil, stubStorage{}).RegisterRoutes(appUnpub, injectStudent, func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusOK) })
+	resp, err = appUnpub.Test(httptest.NewRequest(http.MethodGet, "/api/v1/files/rc-unpub", nil))
+	if err != nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("e-Rapor belum terbit milik sendiri seharusnya 403, dapat err=%v status=%d", err, resp.StatusCode)
+	}
+
+	// 3. e-Rapor milik sendiri yang sudah dipublikasikan -> 200
+	appPub := fiber.New()
+	NewHandler(&stubOpsRepo{
+		fileMeta: domain.FileMetadata{
+			ID:          "rc-pub",
+			ObjectKey:   "rapor/siswa-1/2026-1.pdf",
+			FileName:    "rapor.pdf",
+			MimeType:    "application/pdf",
+			Source:      "report_card",
+			OwnerUserID: "siswa-1",
+			ClassID:     "class-7a",
+			IsPublished: true,
+		},
+	}, nil, stubStorage{}).RegisterRoutes(appPub, injectStudent, func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusOK) })
+	resp, err = appPub.Test(httptest.NewRequest(http.MethodGet, "/api/v1/files/rc-pub", nil))
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("e-Rapor terbit milik sendiri seharusnya 200, dapat err=%v status=%d", err, resp.StatusCode)
+	}
+}

@@ -38,8 +38,18 @@ type Principal struct {
 }
 
 // HasPermission memeriksa apakah principal memiliki izin tertentu atau wildcard "*".
+// Mendukung normalisasi sementara ":" -> "." agar token lama tetap kompatibel saat transisi.
 func (p Principal) HasPermission(perm string) bool {
-	return slices.Contains(p.Permissions, "*") || slices.Contains(p.Permissions, perm)
+	if slices.Contains(p.Permissions, "*") || slices.Contains(p.Permissions, perm) {
+		return true
+	}
+	norm := strings.ReplaceAll(perm, ":", ".")
+	for _, held := range p.Permissions {
+		if strings.ReplaceAll(held, ":", ".") == norm {
+			return true
+		}
+	}
+	return false
 }
 
 // CanAccessClass memeriksa apakah principal berwenang mengakses kelas tertentu.

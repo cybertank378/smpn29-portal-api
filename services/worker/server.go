@@ -87,6 +87,38 @@ func (w pgAttendanceWriter) WriteBatch(ctx context.Context, scans []domain.Atten
 	return nil
 }
 
+type pgParentLookup struct {
+	pool *pgxpool.Pool
+}
+
+func (l pgParentLookup) FindParentUserIDs(ctx context.Context, studentProfileID string) ([]string, error) {
+	if l.pool == nil {
+		return nil, nil
+	}
+	qCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	rows, err := l.pool.Query(qCtx, `
+		SELECT parent_user_id::text
+		FROM parent_student_links
+		WHERE student_profile_id = $1::uuid
+	`, studentProfileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	ids := make([]string, 0)
+	for rows.Next() {
+		var uid string
+		if err := rows.Scan(&uid); err != nil {
+			return nil, err
+		}
+		ids = append(ids, uid)
+	}
+	return ids, rows.Err()
+}
+
 // Start mendaftarkan route HTTP monitor/scan/health/metrics dan menjalankan goroutine background worker.
 func Start(
 	ctx context.Context,
@@ -144,6 +176,7 @@ func Start(
 	workerhttp.RegisterDLQRoutes(app, requireAuth, rdb)
 
 	attendanceWorker := usecase.NewAttendanceWorker(qAdapter, pgAttendanceWriter{pool: pgPool}, 100, 2*time.Second, log)
+	attendanceWorker.SetParentLookup(pgParentLookup{pool: pgPool})
 	dispatcherWorker := usecase.NewDispatcherWorker(qAdapter, 2, log)
 	providers := jobs.NewProviders(jobs.ProviderConfig{
 		NotifyWebhookURL:  cfg.NotifyWebhookURL,
@@ -155,6 +188,7 @@ func Start(
 		R2SecretAccessKey: cfg.R2SecretAccessKey,
 		R2Bucket:          cfg.R2Bucket,
 		R2Region:          cfg.R2Region,
+		PGPool:            pgPool,
 	}, log)
 	dispatcherWorker.SetHandlers(usecase.JobHandlers{
 		Notify:           providers.HandleNotifyBroadcast,

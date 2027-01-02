@@ -82,13 +82,14 @@ type AttendanceInput struct {
 
 // LeaveRequest merepresentasikan pengajuan izin siswa oleh orang tua/wali.
 type LeaveRequest struct {
-	ID               string `json:"id"`
-	StudentProfileID string `json:"studentProfileId"`
-	StartDate        string `json:"startDate"`
-	EndDate          string `json:"endDate"`
-	ReasonType       string `json:"reasonType"`
-	ReasonDetail     string `json:"reasonDetail"`
-	Status           string `json:"status"`
+	ID                string  `json:"id"`
+	StudentProfileID  string  `json:"studentProfileId"`
+	StartDate         string  `json:"startDate"`
+	EndDate           string  `json:"endDate"`
+	ReasonType        string  `json:"reasonType"`
+	ReasonDetail      string  `json:"reasonDetail"`
+	AttachmentFileKey *string `json:"attachmentFileKey,omitempty"`
+	Status            string  `json:"status"`
 }
 
 // DisciplinePoint merepresentasikan catatan poin pelanggaran atau prestasi.
@@ -175,10 +176,39 @@ type StudentOverview struct {
 
 // ReportCardItem merepresentasikan daftar e-Rapor siswa.
 type ReportCardItem struct {
-	ID           string `json:"id"`
-	AcademicYear string `json:"academicYear"`
-	Semester     int    `json:"semester"`
-	IsPublished  bool   `json:"isPublished"`
+	ID            string  `json:"id"`
+	AcademicYear  string  `json:"academicYear"`
+	Semester      int     `json:"semester"`
+	FileKey       *string `json:"fileKey,omitempty"`
+	HomeroomNotes *string `json:"homeroomNotes,omitempty"`
+	IsPublished   bool    `json:"isPublished"`
+}
+
+// StudentProfile menyimpan data induk siswa yang sedang login beserta info rombel & Wali Kelas.
+type StudentProfile struct {
+	StudentProfileID     string  `json:"studentProfileId"`
+	NIS                  string  `json:"nis"`
+	NISN                 *string `json:"nisn,omitempty"`
+	FullName             string  `json:"fullName"`
+	Gender               string  `json:"gender"`
+	ClassID              *string `json:"classId,omitempty"`
+	ClassName            *string `json:"className,omitempty"`
+	AcademicYear         *string `json:"academicYear,omitempty"`
+	HomeroomTeacherName  *string `json:"homeroomTeacherName,omitempty"`
+	HomeroomTeacherEmail *string `json:"homeroomTeacherEmail,omitempty"`
+}
+
+// ChildProfile menyimpan data induk anak beserta kontak Wali Kelas.
+type ChildProfile struct {
+	StudentProfileID     string  `json:"studentProfileId"`
+	NIS                  string  `json:"nis"`
+	NISN                 *string `json:"nisn,omitempty"`
+	FullName             string  `json:"fullName"`
+	ClassID              *string `json:"classId,omitempty"`
+	ClassName            *string `json:"className,omitempty"`
+	AcademicYear         *string `json:"academicYear,omitempty"`
+	HomeroomTeacherName  *string `json:"homeroomTeacherName,omitempty"`
+	HomeroomTeacherEmail *string `json:"homeroomTeacherEmail,omitempty"`
 }
 
 // ChildSummary merepresentasikan anak yang tertaut ke akun Orang Tua.
@@ -192,23 +222,22 @@ type ChildSummary struct {
 
 // CreateLeaveRequestInput adalah input pengajuan izin online oleh Orang Tua.
 type CreateLeaveRequestInput struct {
-	StudentProfileID string `json:"studentProfileId"`
-	StartDate        string `json:"startDate"`
-	EndDate          string `json:"endDate"`
-	ReasonType       string `json:"reasonType"`
-	ReasonDetail     string `json:"reasonDetail"`
+	StudentProfileID  string  `json:"studentProfileId"`
+	StartDate         string  `json:"startDate"`
+	EndDate           string  `json:"endDate"`
+	ReasonType        string  `json:"reasonType"`
+	ReasonDetail      string  `json:"reasonDetail"`
+	AttachmentFileKey *string `json:"attachmentFileKey,omitempty"`
 }
 
 // CanAccessCounseling menerapkan isolasi RBAC ketat untuk data BK:
-// hanya role COUNSELOR atau izin eksplisit counseling:read / counseling:write (tanpa bypass wildcard "*").
+// hanya izin eksplisit counseling.read / counseling.write atau role sistem COUNSELOR (tanpa bypass wildcard "*").
 func CanAccessCounseling(roles, permissions []string) bool {
 	if slices.Contains(roles, "COUNSELOR") {
 		return true
 	}
 	return slices.Contains(permissions, "counseling.read") ||
-		slices.Contains(permissions, "counseling.write") ||
-		slices.Contains(permissions, "counseling:read") ||
-		slices.Contains(permissions, "counseling:write")
+		slices.Contains(permissions, "counseling.write")
 }
 
 // AcademicRepository mendefinisikan operasi database gabungan layanan akademik.

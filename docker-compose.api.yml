@@ -33,7 +33,7 @@ services:
       - "traefik.http.routers.smpn29-api.service=smpn29-api-svc"
       - "traefik.http.services.smpn29-api-svc.loadbalancer.server.port=8090"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8090/health || exit 1"]
+      test: [ "CMD-SHELL", "wget -qO- http://127.0.0.1:8090/health || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -64,7 +64,7 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://www.smpn29jkt.sch.id,https://smpn29jkt.sch.id}
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/health || exit 1"]
+      test: [ "CMD-SHELL", "wget -qO- http://127.0.0.1:8081/health || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -90,7 +90,7 @@ services:
       MOODLE_API_TOKEN: ${MOODLE_API_TOKEN}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://www.smpn29jkt.sch.id,https://smpn29jkt.sch.id}
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8082/health || exit 1"]
+      test: [ "CMD-SHELL", "wget -qO- http://127.0.0.1:8082/health || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -112,14 +112,18 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       JWT_SECRET: ${JWT_SECRET}
-      R2_ENDPOINT: ${R2_ENDPOINT}
-      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID}
-      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY}
-      R2_BUCKET: ${R2_BUCKET}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      LOCAL_STORAGE_DIR: ${LOCAL_STORAGE_DIR:-/var/lib/smpn29/storage}
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET: ${R2_BUCKET:-}
       R2_REGION: ${R2_REGION:-auto}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://www.smpn29jkt.sch.id,https://smpn29jkt.sch.id}
+    volumes:
+      - ops_private_storage:/var/lib/smpn29/storage
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8083/health || exit 1"]
+      test: [ "CMD-SHELL", "wget -qO- http://127.0.0.1:8083/health || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -156,7 +160,7 @@ services:
     volumes:
       - ${NGINX_LOG_HOST_PATH:-./logs/moodle_upstream.log}:/var/log/nginx/moodle_upstream.log:ro
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8084/health || exit 1"]
+      test: [ "CMD-SHELL", "wget -qO- http://127.0.0.1:8084/health || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -164,6 +168,10 @@ services:
       - dokploy-network
       - smpn29-db-network
       - smpn29-network
+
+volumes:
+  ops_private_storage:
+    name: smpn29_ops_private_storage
 
 networks:
   dokploy-network:

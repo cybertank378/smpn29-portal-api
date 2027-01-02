@@ -48,3 +48,8 @@ type QueueStore interface {
 type AttendanceBatchWriter interface {
 	WriteBatch(ctx context.Context, scans []AttendanceScan) error
 }
+
+// ParentLookup mencari user_id orang tua yang tertaut pada siswa di parent_student_links.
+type ParentLookup interface {
+	FindParentUserIDs(ctx context.Context, studentProfileID string) ([]string, error)
+}

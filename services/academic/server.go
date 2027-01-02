@@ -7,12 +7,21 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
+	goredis "github.com/redis/go-redis/v9"
 
 	sharedmw "github.com/smpn29jkt/smpn29-portal-api/pkg/middleware"
 	"github.com/smpn29jkt/smpn29-portal-api/services/academic/internal/adapter/moodle"
 	acadpg "github.com/smpn29jkt/smpn29-portal-api/services/academic/internal/adapter/postgres"
 	acadhttp "github.com/smpn29jkt/smpn29-portal-api/services/academic/internal/delivery/http"
 )
+
+type redisJobQueueAdapter struct {
+	rdb *goredis.Client
+}
+
+func (q redisJobQueueAdapter) Push(ctx context.Context, queue string, raw []byte) error {
+	return q.rdb.RPush(ctx, queue, raw).Err()
+}
 
 // Config menyimpan parameter inisialisasi microservice academic-service.
 type Config struct {
@@ -79,8 +88,29 @@ func Register(
 	}
 
 	handler.RegisterRoutes(app, requireAuth, healthFn)
+	acadhttp.RegisterMasterDataRoutes(app, requireAuth, repo)
+	acadhttp.RegisterMasterLookupRoutes(app, requireAuth, repo, cache)
+	acadhttp.RegisterCalendarRoutes(app, requireAuth, repo)
+	acadhttp.RegisterPortalExtendedRoutes(app, requireAuth, repo)
+	acadhttp.RegisterStudentSelfRoutes(app, requireAuth, repo)
+	acadhttp.RegisterParentCharacterRoutes(app, requireAuth, repo)
+	acadhttp.RegisterTeacherSelfRoutes(app, requireAuth, repo)
+	acadhttp.RegisterTeacherCharacterRoutes(app, requireAuth, repo)
+	acadhttp.RegisterTeacherDocsAttendanceRoutes(app, requireAuth, repo)
+	acadhttp.RegisterTeacherGradesRoutes(app, requireAuth, repo)
+	acadhttp.RegisterDutyTeacherRoutes(app, requireAuth, repo)
+	acadhttp.RegisterTeachingAssignmentsRoutes(app, requireAuth, repo)
+	acadhttp.RegisterExamSchedulesRoutes(app, requireAuth, repo)
+	var jobQueue acadhttp.AsyncJobQueue
+	if rawProvider, ok := cache.(interface{ Raw() *goredis.Client }); ok && rawProvider.Raw() != nil {
+		jobQueue = redisJobQueueAdapter{rdb: rawProvider.Raw()}
+	}
+	acadhttp.RegisterCurriculumControlRoutes(app, requireAuth, repo, jobQueue)
 	acadhttp.RegisterReportsRoutes(app, requireAuth, repo)
 	acadhttp.RegisterStudentAffairsCompleteRoutes(app, requireAuth, repo)
+	acadhttp.RegisterDisciplineActionsRoutes(app, requireAuth, repo)
+	acadhttp.RegisterExtracurricularRecordsRoutes(app, requireAuth, repo)
+	acadhttp.RegisterStudentEventsRoutes(app, requireAuth, repo)
 	acadhttp.RegisterRolesCompleteRoutes(app, requireAuth, repo)
 	acadhttp.RegisterMoodleGradeSyncRoute(app, requireAuth, repo, moodleClient)
 }

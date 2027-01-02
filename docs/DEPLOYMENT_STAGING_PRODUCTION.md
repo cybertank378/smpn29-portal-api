@@ -85,7 +85,70 @@ Dokumen ini menjadi panduan operasional standar untuk mem-build, menguji, mendep
 
 ---
 
-## 5. Prosedur Rollback
+## 5. Integrasi Penyimpanan Lokal & Backup di Dokploy
+
+Secara default, `smpn29-ops-svc` menggunakan penyimpanan file privat lokal (`localfs`) sehingga tidak memerlukan kredensial Cloudflare R2 untuk operasional harian (e-Rapor, surat masuk/keluar, proposal, dan brankas SPJ).
+
+### 5.1 Pengaturan Environment Variables di Dokploy
+Pada tab **Environment** di project Compose `smpn29-portal-api`, pastikan variabel berikut terisi:
+```env
+STORAGE_DRIVER=local
+LOCAL_STORAGE_DIR=/var/lib/smpn29/storage
+BACKUP_DIR=/var/backups/smpn29
+BACKUP_RETENTION_DAYS=14
+# Opsional: sinkronisasi off-site ke server cadangan via Tailscale
+BACKUP_RSYNC_TARGET=
+```
+*(Variabel `R2_*` dapat dikosongkan selama `STORAGE_DRIVER=local`.)*
+
+### 5.2 Verifikasi Mount / Volume `smpn29_ops_private_storage`
+1. Setelah deploy pertama, buka tab **Mounts** / **Volumes** pada service `smpn29-ops-svc` di Dokploy.
+2. Pastikan named volume **`smpn29_ops_private_storage`** terpasang ke mount path **`/var/lib/smpn29/storage`**.
+3. Karena nama volume sudah dikunci secara eksplisit di `docker-compose.api.yml`, volume ini tidak akan berubah nama maupun terhapus saat redeploy/rebuild container.
+4. Verifikasi dari host VPS:
+   ```bash
+   docker volume inspect smpn29_ops_private_storage
+   ```
+
+### 5.3 Penjadwalan Backup Otomatis (Setiap Jam 02:00 WIB)
+Anda dapat memilih salah satu (atau kombinasi) opsi berikut:
+
+- **Opsi A — Dokploy Schedules / Crontab Host VPS (Dokumen + PostgreSQL terintegrasi):**
+  Pastikan skrip executable (`chmod +x scripts/backup/backup.sh scripts/backup/restore.sh`), lalu jadwalkan cron:
+  ```cron
+  # 02:00 WIB = 19:00 UTC (sesuaikan zona waktu server)
+  0 19 * * * STORAGE_VOLUME=smpn29_ops_private_storage DATABASE_URL="postgres://..." BACKUP_DIR=/var/backups/smpn29 BACKUP_RETENTION_DAYS=14 /opt/smpn29-portal-api/scripts/backup/backup.sh >> /var/log/smpn29-backup.log 2>&1
+  ```
+  *(Jika host tidak memakai `DATABASE_URL` langsung, ganti dengan `PG_CONTAINER=smpn29-postgres PG_USER=smpn29_admin PG_DB=smpn29_portal`.)*
+  Jika `BACKUP_RSYNC_TARGET` diisi (mis. `backup@100.x.x.x:/srv/backups/smpn29/`), setiap arsip `.tar.gz`, `.sql.gz`, dan `.sha256` akan otomatis disinkronkan ke server cadangan.
+
+- **Opsi B — Volume Backups Bawaan Dokploy:**
+  Buka tab **Volume Backups** di Dokploy → pilih volume **`smpn29_ops_private_storage`** → atur tujuan (S3/MinIO/Backblaze/server eksternal) dan jadwal cron `0 19 * * *` (02:00 WIB).
+
+### 5.4 Prosedur Uji Coba Restore Berkala
+Lakukan simulasi restore minimal sebulan sekali di environment staging / volume uji agar dipastikan arsip tidak korup:
+```bash
+# 1. Verifikasi checksum terlebih dahulu
+cd /var/backups/smpn29 && sha256sum -c backup-YYYYMMDD-HHMMSS.sha256
+
+# 2. Uji restore ke volume uji (TIDAK menimpa volume produksi)
+./scripts/backup/restore.sh \
+  --storage /var/backups/smpn29/storage-YYYYMMDD-HHMMSS.tar.gz \
+  --volume smpn29_ops_private_storage_test
+
+# 3. Uji restore database ke database staging/uji
+DATABASE_URL="postgres://user:pass@staging-host:5432/smpn29_portal_restore_test?sslmode=disable" \
+  ./scripts/backup/restore.sh \
+  --db /var/backups/smpn29/db-YYYYMMDD-HHMMSS.sql.gz
+
+# 4. Bersihkan volume uji setelah selesai diverifikasi
+docker volume rm smpn29_ops_private_storage_test
+```
+*(Untuk restore produksi penuh, hentikan sementara penulisan di `smpn29-ops-svc`, jalankan `restore.sh`, ketik `RESTORE` saat diminta konfirmasi, lalu restart `smpn29-ops-svc` dan verifikasi `GET /health` serta unduhan sample dokumen via `GET /api/v1/files/{id}`.)*
+
+---
+
+## 6. Prosedur Rollback
 
 - **Rollback Aplikasi:** Di Dokploy, kembalikan deployment ke image tag/commit sebelumnya dan pastikan `GET /health` kembali `200`.
 - **Rollback Database (hanya jika migrasi bermasalah):**
@@ -96,7 +159,7 @@ Dokumen ini menjadi panduan operasional standar untuk mem-build, menguji, mendep
 
 ---
 
-## 6. Evaluasi Kesiapan & Sisa Technical Debt
+## 7. Evaluasi Kesiapan & Sisa Technical Debt
 
 ### Sudah Siap (Zero Debt)
 - Seluruh 5 binary microservice ter-compile bersih (`go vet`, `go test`, Whitebox & Blackbox AAA tests).

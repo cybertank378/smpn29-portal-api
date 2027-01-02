@@ -393,18 +393,18 @@ func (r *Repository) GetChildOverview(ctx context.Context, studentProfileID stri
 	return ov, nil
 }
 
-// CreateLeaveRequest menyimpan pengajuan izin online dari Orang Tua.
+// CreateLeaveRequest menyimpan pengajuan izin online dari Orang Tua (termasuk lampiran opsional).
 func (r *Repository) CreateLeaveRequest(ctx context.Context, parentUserID string, input domain.CreateLeaveRequestInput) (domain.LeaveRequest, error) {
 	qCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
 	var lr domain.LeaveRequest
 	err := r.pool.QueryRow(qCtx, `
-		INSERT INTO leave_requests (student_profile_id, requested_by, start_date, end_date, reason_type, reason_detail)
-		VALUES ($1::uuid, $2::uuid, $3::date, $4::date, $5, $6)
-		RETURNING id::text, student_profile_id::text, start_date::text, end_date::text, reason_type, reason_detail, status
-	`, input.StudentProfileID, parentUserID, input.StartDate, input.EndDate, input.ReasonType, input.ReasonDetail).Scan(
-		&lr.ID, &lr.StudentProfileID, &lr.StartDate, &lr.EndDate, &lr.ReasonType, &lr.ReasonDetail, &lr.Status,
+		INSERT INTO leave_requests (student_profile_id, requested_by, start_date, end_date, reason_type, reason_detail, attachment_key)
+		VALUES ($1::uuid, $2::uuid, $3::date, $4::date, $5, $6, NULLIF($7, ''))
+		RETURNING id::text, student_profile_id::text, start_date::text, end_date::text, reason_type, reason_detail, attachment_key, status
+	`, input.StudentProfileID, parentUserID, input.StartDate, input.EndDate, input.ReasonType, input.ReasonDetail, derefStr(input.AttachmentFileKey)).Scan(
+		&lr.ID, &lr.StudentProfileID, &lr.StartDate, &lr.EndDate, &lr.ReasonType, &lr.ReasonDetail, &lr.AttachmentFileKey, &lr.Status,
 	)
 	if err != nil {
 		return domain.LeaveRequest{}, fmt.Errorf("gagal menyimpan pengajuan izin online: %w", err)

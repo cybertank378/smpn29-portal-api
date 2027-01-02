@@ -190,24 +190,39 @@ func NewApp(cfg Config, log *slog.Logger) *fiber.App {
 	app.All("/api/v1/admin/*", authProxy)
 
 	// 2. Academic & Moodle Bridge
+	// Rute sirkulasi perpustakaan anak & siswa dilayani oleh ops-service (harus sebelum wildcard)
+	app.Get("/api/v1/parent/children/:studentId/library-loans", opsProxy)
+	app.Get("/api/v1/student/library-loans", opsProxy)
+
 	app.All("/api/v1/executive/*", academicProxy)
 	app.All("/api/v1/curriculum/*", academicProxy)
 	app.All("/api/v1/student-affairs/*", academicProxy)
 	app.All("/api/v1/counseling/*", academicProxy)
 	app.All("/api/v1/teacher/*", academicProxy)
+	app.All("/api/v1/duty-teacher/*", academicProxy)
 	app.All("/api/v1/homeroom/*", academicProxy)
 	app.All("/api/v1/student/*", academicProxy)
 	app.All("/api/v1/parent/*", academicProxy)
 	app.All("/api/v1/moodle-bridge/*", academicProxy)
 	app.All("/api/v1/reports/*", academicProxy)
 
-	// 3. Ops, CMS Publik, & R2 Streaming Files
+	// 3. Master Data Lookup (Single Source of Truth, read-only + cache Redis)
+	app.Get("/api/v1/master/academic-years/active", academicProxy)
+	app.Get("/api/v1/master/classes", academicProxy)
+	app.Get("/api/v1/master/subjects", academicProxy)
+	app.Get("/api/v1/master/rooms", opsProxy)
+	app.Get("/api/v1/master/teachers", opsProxy)
+	app.Get("/api/v1/master/students", opsProxy)
+
+	// 4. Ops, CMS Publik, & Local/R2 Streaming Files
 	app.All("/api/v1/public/*", opsProxy)
 	app.All("/api/v1/cms/*", opsProxy)
 	app.All("/api/v1/administration/*", opsProxy)
 	app.All("/api/v1/facilities/*", opsProxy)
 	app.All("/api/v1/library/*", opsProxy)
 	app.All("/api/v1/files/*", opsProxy)
+	app.All("/api/v1/notifications/*", opsProxy)
+	app.All("/api/v1/finance/*", opsProxy)
 
 	// 4. Worker & Live Traffic Monitor
 	app.Get("/api/v1/monitor", workerProxy)

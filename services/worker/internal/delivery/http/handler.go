@@ -62,7 +62,7 @@ func (h *Handler) MetricsMiddleware() fiber.Handler {
 func (h *Handler) RegisterRoutes(app *fiber.App, requireAuth fiber.Handler, healthFn fiber.Handler) {
 	app.Get("/health", healthFn)
 	app.Get("/metrics", h.Metrics)
-	app.Get("/api/v1/monitor", requireAuth, sharedmw.RequirePermission("admin:monitor"), h.GetMonitor)
+	app.Get("/api/v1/monitor", requireAuth, sharedmw.RequirePermission("admin.monitor"), h.GetMonitor)
 	app.Post("/api/v1/attendance/scan", requireAuth, h.EnqueueAttendanceScan)
 }
 

@@ -70,6 +70,14 @@ func (h *Handler) RegisterRoutes(app *fiber.App, requireAuth fiber.Handler, heal
 	lib.Get("/books", h.ListLibraryBooks)
 	lib.Get("/loans", h.ListLibraryLoans)
 
+	// Parent (Orang Tua: sirkulasi perpustakaan anak tertaut)
+	parent := api.Group("/parent", requireAuth)
+	parent.Get("/children/:studentId/library-loans", h.ListChildLibraryLoans)
+
+	// Student (Siswa: sirkulasi perpustakaan pribadi)
+	student := api.Group("/student", requireAuth)
+	student.Get("/library-loans", h.ListStudentLibraryLoans)
+
 	// Private Files (Cloudflare R2 streaming dengan RBAC)
 	api.Get("/files/:id", requireAuth, h.StreamFile)
 
@@ -275,6 +283,58 @@ func (h *Handler) ListLibraryLoans(c *fiber.Ctx) error {
 	items, total, err := h.repo.ListLibraryLoans(c.UserContext(), p)
 	if err != nil {
 		return writeError(c, fiber.StatusInternalServerError, "LOAN_LIST_ERROR", "Gagal memuat peminjaman buku.")
+	}
+	p.Total = total
+	return writeOKWithMeta(c, items, p)
+}
+
+func (h *Handler) ListChildLibraryLoans(c *fiber.Ctx) error {
+	principal, ok := sharedmw.CurrentPrincipal(c)
+	if !ok {
+		return writeError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "Autentikasi diperlukan.")
+	}
+	parentRepo, ok := h.repo.(domain.ParentOpsRepository)
+	if !ok {
+		return writeError(c, fiber.StatusServiceUnavailable, "PARENT_REPO_UNAVAILABLE", "Layanan data perpustakaan anak belum tersedia.")
+	}
+
+	studentID := strings.TrimSpace(c.Params("studentId"))
+	linked, err := parentRepo.IsParentOfStudent(c.UserContext(), principal.ID, studentID)
+	if err != nil {
+		return writeError(c, fiber.StatusInternalServerError, "PARENT_VERIFY_ERROR", "Gagal memverifikasi relasi orang tua dan anak.")
+	}
+	if !linked {
+		return writeError(c, fiber.StatusForbidden, "FORBIDDEN_CHILD_ACCESS", "Anda tidak memiliki izin mengakses data anak ini.")
+	}
+
+	p := parsePagination(c)
+	items, total, err := parentRepo.ListChildLibraryLoans(c.UserContext(), studentID, p)
+	if err != nil {
+		return writeError(c, fiber.StatusInternalServerError, "CHILD_LOAN_LIST_ERROR", "Gagal memuat riwayat peminjaman buku anak.")
+	}
+	p.Total = total
+	return writeOKWithMeta(c, items, p)
+}
+
+func (h *Handler) ListStudentLibraryLoans(c *fiber.Ctx) error {
+	principal, ok := sharedmw.CurrentPrincipal(c)
+	if !ok {
+		return writeError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "Autentikasi diperlukan.")
+	}
+	studentRepo, ok := h.repo.(domain.StudentOpsRepository)
+	if !ok {
+		return writeError(c, fiber.StatusServiceUnavailable, "STUDENT_REPO_UNAVAILABLE", "Layanan data perpustakaan siswa belum tersedia.")
+	}
+
+	status := strings.ToUpper(strings.TrimSpace(c.Query("status")))
+	if status != "" && status != "BORROWED" && status != "RETURNED" {
+		return writeError(c, fiber.StatusBadRequest, "INVALID_STATUS", "Parameter status harus BORROWED atau RETURNED.")
+	}
+
+	p := parsePagination(c)
+	items, total, err := studentRepo.ListStudentLibraryLoans(c.UserContext(), principal.ID, status, p)
+	if err != nil {
+		return writeError(c, fiber.StatusInternalServerError, "STUDENT_LOAN_LIST_ERROR", "Gagal memuat riwayat peminjaman buku pribadi.")
 	}
 	p.Total = total
 	return writeOKWithMeta(c, items, p)

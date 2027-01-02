@@ -505,11 +505,16 @@ func (r *Repository) FindFileMetadata(ctx context.Context, id string) (domain.Fi
 	}
 
 	err = r.pool.QueryRow(qCtx, `
-		SELECT rc.id::text, rc.file_key, rc.class_id::text, rc.is_published, sp.user_id::text
+		SELECT rc.id::text, rc.file_key, rc.class_id::text, rc.is_published, sp.user_id::text,
+		       COALESCE(ARRAY(
+		           SELECT psl.parent_user_id::text
+		           FROM parent_student_links psl
+		           WHERE psl.student_profile_id = rc.student_profile_id
+		       ), '{}')
 		FROM report_cards rc
 		INNER JOIN student_profiles sp ON sp.id = rc.student_profile_id
 		WHERE rc.id = $1::uuid
-	`, id).Scan(&meta.ID, &meta.ObjectKey, &meta.ClassID, &meta.IsPublished, &meta.OwnerUserID)
+	`, id).Scan(&meta.ID, &meta.ObjectKey, &meta.ClassID, &meta.IsPublished, &meta.OwnerUserID, &meta.ParentUserIDs)
 	if err == nil {
 		meta.Source = "report_card"
 		meta.MimeType = "application/pdf"
@@ -536,7 +541,124 @@ func (r *Repository) FindFileMetadata(ctx context.Context, id string) (domain.Fi
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return domain.FileMetadata{}, fmt.Errorf("gagal mencari surat: %w", err)
 	}
+
+	var uploadedBy *string
+	err = r.pool.QueryRow(qCtx, `
+		SELECT id::text, file_key, uploaded_by::text
+		FROM spj_documents
+		WHERE id = $1::uuid
+	`, id).Scan(&meta.ID, &meta.ObjectKey, &uploadedBy)
+	if err == nil {
+		meta.Source = "finance_spj"
+		meta.MimeType = "application/octet-stream"
+		meta.FileName = path.Base(meta.ObjectKey)
+		if uploadedBy != nil {
+			meta.OwnerUserID = *uploadedBy
+		}
+		return meta, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return domain.FileMetadata{}, fmt.Errorf("gagal mencari dokumen SPJ: %w", err)
+	}
 	return domain.FileMetadata{}, pgx.ErrNoRows
+}
+
+// IsParentOfStudent memverifikasi relasi kepemilikan anak pada parent_student_links.
+func (r *Repository) IsParentOfStudent(ctx context.Context, parentUserID, studentID string) (bool, error) {
+	qCtx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+
+	var exists bool
+	err := r.pool.QueryRow(qCtx, `
+		SELECT EXISTS (
+			SELECT 1 FROM parent_student_links
+			WHERE parent_user_id = $1::uuid AND student_profile_id = $2::uuid
+		)
+	`, parentUserID, studentID).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("gagal memverifikasi relasi orang tua-anak: %w", err)
+	}
+	return exists, nil
+}
+
+// ListChildLibraryLoans memuat daftar peminjaman & riwayat pengembalian buku perpustakaan milik seorang siswa.
+func (r *Repository) ListChildLibraryLoans(ctx context.Context, studentID string, p domain.Pagination) ([]domain.LibraryLoan, int, error) {
+	qCtx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+
+	var total int
+	if err := r.pool.QueryRow(qCtx, `
+		SELECT COUNT(*)
+		FROM library_loans ll
+		INNER JOIN student_profiles sp ON sp.user_id = ll.borrower_user_id
+		WHERE sp.id = $1::uuid
+	`, studentID).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("gagal menghitung peminjaman buku anak: %w", err)
+	}
+
+	rows, err := r.pool.Query(qCtx, `
+		SELECT ll.id::text, ll.book_id::text, lb.title, ll.borrowed_at, ll.due_at, ll.returned_at, ll.status, ll.fine_amount
+		FROM library_loans ll
+		INNER JOIN library_books lb ON lb.id = ll.book_id
+		INNER JOIN student_profiles sp ON sp.user_id = ll.borrower_user_id
+		WHERE sp.id = $1::uuid
+		ORDER BY ll.borrowed_at DESC
+		LIMIT $2 OFFSET $3
+	`, studentID, p.Limit, p.Offset())
+	if err != nil {
+		return nil, 0, fmt.Errorf("gagal memuat peminjaman buku anak: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]domain.LibraryLoan, 0)
+	for rows.Next() {
+		var l domain.LibraryLoan
+		if err := rows.Scan(&l.ID, &l.BookID, &l.BookTitle, &l.BorrowedAt, &l.DueAt, &l.ReturnedAt, &l.Status, &l.FineAmount); err != nil {
+			return nil, 0, fmt.Errorf("gagal membaca baris peminjaman buku anak: %w", err)
+		}
+		items = append(items, l)
+	}
+	return items, total, rows.Err()
+}
+
+// ListStudentLibraryLoans memuat peminjaman & riwayat pengembalian buku pribadi siswa (borrower_user_id = p.ID).
+func (r *Repository) ListStudentLibraryLoans(ctx context.Context, borrowerUserID, status string, p domain.Pagination) ([]domain.LibraryLoan, int, error) {
+	qCtx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+
+	var total int
+	if err := r.pool.QueryRow(qCtx, `
+		SELECT COUNT(*)
+		FROM library_loans
+		WHERE borrower_user_id = $1::uuid
+		  AND ($2 = '' OR status = $2)
+	`, borrowerUserID, status).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("gagal menghitung peminjaman buku siswa: %w", err)
+	}
+
+	rows, err := r.pool.Query(qCtx, `
+		SELECT ll.id::text, ll.book_id::text, lb.title, ll.borrowed_at, ll.due_at, ll.returned_at, ll.status, ll.fine_amount
+		FROM library_loans ll
+		INNER JOIN library_books lb ON lb.id = ll.book_id
+		WHERE ll.borrower_user_id = $1::uuid
+		  AND ($2 = '' OR ll.status = $2)
+		ORDER BY ll.borrowed_at DESC
+		LIMIT $3 OFFSET $4
+	`, borrowerUserID, status, p.Limit, p.Offset())
+	if err != nil {
+		return nil, 0, fmt.Errorf("gagal memuat peminjaman buku siswa: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]domain.LibraryLoan, 0)
+	for rows.Next() {
+		var l domain.LibraryLoan
+		if err := rows.Scan(&l.ID, &l.BookID, &l.BookTitle, &l.BorrowedAt, &l.DueAt, &l.ReturnedAt, &l.Status, &l.FineAmount); err != nil {
+			return nil, 0, fmt.Errorf("gagal membaca baris peminjaman buku siswa: %w", err)
+		}
+		items = append(items, l)
+	}
+	return items, total, rows.Err()
 }
 
 func randomHex(numBytes int) (string, error) {
