@@ -25,15 +25,13 @@ func NewAdminHandler(adminRepo domain.AdminRepository, auditRepo domain.AuthRepo
 	}
 }
 
-// RegisterRoutes mendaftarkan seluruh route admin yang dilindungi RequireAuth dan RequirePermission("admin:manage").
+// RegisterRoutes mendaftarkan seluruh route admin yang dilindungi RequireAuth dan RequirePermission("admin.manage").
 func (h *AdminHandler) RegisterRoutes(app *fiber.App, requireAuth fiber.Handler) {
-	admin := app.Group("/api/v1/admin", requireAuth, sharedmw.RequirePermission("admin:manage"))
+	admin := app.Group("/api/v1/admin", requireAuth, sharedmw.RequirePermission("admin.manage"))
 
 	admin.Get("/users", h.ListUsers)
 	admin.Get("/users/:id", h.GetUser)
 	admin.Patch("/users/:id/status", h.UpdateUserStatus)
-
-	admin.Get("/roles", h.ListRoles)
 
 	admin.Post("/user-roles", h.AssignUserRole)
 	admin.Delete("/user-roles/:id", h.RevokeUserRole)

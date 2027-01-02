@@ -25,6 +25,8 @@ const (
 	defaultAllowedOrigins     = "https://www.smpn29jkt.sch.id,https://smpn29jkt.sch.id"
 	defaultJWTExpiry          = 60 * time.Minute
 	defaultR2Region           = "auto"
+	defaultStorageDriver      = "local"
+	defaultLocalStorageDir    = "/var/lib/smpn29/storage"
 	defaultOIDCIssuerURL      = "https://sso.smpn29jkt.sch.id"
 	defaultDashboardURL       = "https://www.smpn29jkt.sch.id/dashboard"
 	defaultAuthServiceURL     = "http://auth-service:8080"
@@ -68,6 +70,8 @@ type Config struct {
 	MoodleAPIToken  string
 	MoodleSyncToken string
 
+	StorageDriver     string
+	LocalStorageDir   string
 	R2Endpoint        string
 	R2AccessKeyID     string
 	R2SecretAccessKey string
@@ -193,6 +197,8 @@ func Load() (Config, error) {
 		MoodleAPIToken:  strings.TrimSpace(os.Getenv("MOODLE_API_TOKEN")),
 		MoodleSyncToken: strings.TrimSpace(os.Getenv("MOODLE_SYNC_TOKEN")),
 
+		StorageDriver:     strings.ToLower(getString("STORAGE_DRIVER", defaultStorageDriver)),
+		LocalStorageDir:   getString("LOCAL_STORAGE_DIR", defaultLocalStorageDir),
 		R2Endpoint:        strings.TrimSpace(os.Getenv("R2_ENDPOINT")),
 		R2AccessKeyID:     strings.TrimSpace(os.Getenv("R2_ACCESS_KEY_ID")),
 		R2SecretAccessKey: strings.TrimSpace(os.Getenv("R2_SECRET_ACCESS_KEY")),
@@ -210,6 +216,10 @@ func Load() (Config, error) {
 		AcademicServiceURL: strings.TrimRight(getString("ACADEMIC_SERVICE_URL", defaultAcademicServiceURL), "/"),
 		OpsServiceURL:      strings.TrimRight(getString("OPS_SERVICE_URL", defaultOpsServiceURL), "/"),
 		WorkerServiceURL:   strings.TrimRight(getString("WORKER_SERVICE_URL", defaultWorkerServiceURL), "/"),
+	}
+
+	if cfg.StorageDriver != "local" && cfg.StorageDriver != "r2" {
+		return Config{}, fmt.Errorf("konfigurasi STORAGE_DRIVER tidak valid: %q (gunakan 'local' atau 'r2')", cfg.StorageDriver)
 	}
 
 	if cfg.AppEnv == "production" && len(cfg.JWTSecret) < 32 {

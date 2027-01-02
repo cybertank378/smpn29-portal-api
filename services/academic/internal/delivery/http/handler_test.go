@@ -10,6 +10,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 
 	sharedmw "github.com/smpn29jkt/smpn29-portal-api/pkg/middleware"
+	acadpg "github.com/smpn29jkt/smpn29-portal-api/services/academic/internal/adapter/postgres"
 	"github.com/smpn29jkt/smpn29-portal-api/services/academic/internal/domain"
 )
 
@@ -221,4 +222,125 @@ func TestScheduleAntiConflict(t *testing.T) {
 	if resp.StatusCode != http.StatusConflict {
 		t.Fatalf("diharapkan 409 Conflict saat jadwal bentrok, dapat %d", resp.StatusCode)
 	}
+}
+
+type stubPortalExtRepo struct{}
+
+func (s *stubPortalExtRepo) IsParentOfStudent(_ context.Context, _, studentProfileID string) (bool, error) {
+	return studentProfileID == "child-owned", nil
+}
+func (s *stubPortalExtRepo) GetChildProfile(_ context.Context, studentProfileID string) (domain.ChildProfile, error) {
+	name := "Wali 9A"
+	return domain.ChildProfile{StudentProfileID: studentProfileID, NIS: "12345", FullName: "Budi", HomeroomTeacherName: &name}, nil
+}
+func (s *stubPortalExtRepo) ListParentLeaveRequests(_ context.Context, _, _, _ string) ([]domain.LeaveRequest, error) {
+	return []domain.LeaveRequest{{ID: "lr-1", Status: "PENDING"}}, nil
+}
+func (s *stubPortalExtRepo) ListChildReportCards(_ context.Context, _ string) ([]domain.ReportCardItem, error) {
+	return []domain.ReportCardItem{{ID: "rc-1", IsPublished: true}}, nil
+}
+func (s *stubPortalExtRepo) FindStudentProfileIDByUserID(_ context.Context, _ string) (string, error) {
+	return "sp-self", nil
+}
+func (s *stubPortalExtRepo) ListStudentAttendances(_ context.Context, _ string, _, _ int) ([]acadpg.AttendanceEntry, error) {
+	return []acadpg.AttendanceEntry{{Date: "2027-01-01", Status: "PRESENT"}}, nil
+}
+func (s *stubPortalExtRepo) ListStudentExamGrades(_ context.Context, _, _ string, _ int, _ string) ([]acadpg.ExamGradeRow, error) {
+	return []acadpg.ExamGradeRow{{ExamType: "PTS", Score: 88.5}}, nil
+}
+func (s *stubPortalExtRepo) GetHomeroomAttendanceSummary(_ context.Context, _, date string, _, _ int) (domain.AttendanceSummary, error) {
+	return domain.AttendanceSummary{Date: date, Present: 30}, nil
+}
+func (s *stubPortalExtRepo) ListHomeroomDisciplinePoints(_ context.Context, _ string) ([]domain.DisciplinePoint, error) {
+	return []domain.DisciplinePoint{{ID: "dp-1", Points: 10}}, nil
+}
+func (s *stubPortalExtRepo) UpdateHomeroomReportCardNotes(_ context.Context, _, _, _ string) error {
+	return nil
+}
+
+func TestPortalExtended_ParentStudentHomeroom(t *testing.T) {
+	repo := &stubPortalExtRepo{}
+
+	t.Run("Parent_OwnershipEnforcedAndHistoryAccessible", func(t *testing.T) {
+		app := fiber.New()
+		RegisterPortalExtendedRoutes(app, func(c *fiber.Ctx) error {
+			c.Locals(sharedmw.PrincipalContextKey, sharedmw.Principal{ID: "parent-1", Roles: []string{"PARENT"}})
+			return c.Next()
+		}, repo)
+
+		for _, path := range []string{
+			"/api/v1/parent/children/child-other/profile",
+			"/api/v1/parent/children/child-other/report-cards",
+			"/api/v1/parent/children/child-other/attendances?month=1&year=2027",
+			"/api/v1/parent/children/child-other/grades?examType=PTS",
+		} {
+			resp, _ := app.Test(httptest.NewRequest(http.MethodGet, path, nil))
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusForbidden {
+				t.Fatalf("akses anak orang lain %s seharusnya 403, dapat %d", path, resp.StatusCode)
+			}
+		}
+
+		for _, path := range []string{
+			"/api/v1/parent/leave-requests?studentId=child-owned&status=PENDING",
+			"/api/v1/parent/children/child-owned/profile",
+			"/api/v1/parent/children/child-owned/report-cards",
+			"/api/v1/parent/children/child-owned/attendances",
+			"/api/v1/parent/children/child-owned/grades?academicYear=2026/2027&semester=1&examType=PTS",
+		} {
+			resp, _ := app.Test(httptest.NewRequest(http.MethodGet, path, nil))
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("akses parent sah %s seharusnya 200, dapat %d", path, resp.StatusCode)
+			}
+		}
+	})
+
+	t.Run("Student_SelfAttendancesAndGrades", func(t *testing.T) {
+		app := fiber.New()
+		RegisterPortalExtendedRoutes(app, func(c *fiber.Ctx) error {
+			c.Locals(sharedmw.PrincipalContextKey, sharedmw.Principal{ID: "student-1", Roles: []string{"STUDENT"}})
+			return c.Next()
+		}, repo)
+
+		for _, path := range []string{
+			"/api/v1/student/attendances?month=1&year=2027",
+			"/api/v1/student/grades?academicYear=2026/2027&semester=1&examType=PTS",
+		} {
+			resp, _ := app.Test(httptest.NewRequest(http.MethodGet, path, nil))
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("akses student %s seharusnya 200, dapat %d", path, resp.StatusCode)
+			}
+		}
+	})
+
+	t.Run("Homeroom_ScopeEnforcedForSummaryDisciplineAndNotes", func(t *testing.T) {
+		scope := "class-9a"
+		app := fiber.New()
+		RegisterPortalExtendedRoutes(app, func(c *fiber.Ctx) error {
+			c.Locals(sharedmw.PrincipalContextKey, sharedmw.Principal{ID: "wali-1", Roles: []string{"HOMEROOM_TEACHER"}, ScopeClassID: &scope})
+			return c.Next()
+		}, repo)
+
+		resp, _ := app.Test(httptest.NewRequest(http.MethodGet, "/api/v1/homeroom/attendances/summary?classId=class-8b&date=2027-01-01", nil))
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("summary kelas lain seharusnya 403, dapat %d", resp.StatusCode)
+		}
+
+		resp, _ = app.Test(httptest.NewRequest(http.MethodGet, "/api/v1/homeroom/discipline-points?classId=class-8b", nil))
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("discipline-points kelas lain seharusnya 403, dapat %d", resp.StatusCode)
+		}
+
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/homeroom/report-cards/rc-1/notes?classId=class-9a", bytes.NewReader([]byte(`{"notes":"Pertahankan prestasi!"}`)))
+		req.Header.Set("Content-Type", "application/json")
+		resp, _ = app.Test(req)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("update catatan e-Rapor rombel sendiri seharusnya 200, dapat %d", resp.StatusCode)
+		}
+	})
 }

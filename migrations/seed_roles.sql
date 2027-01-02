@@ -1,5 +1,5 @@
 -- seed_roles.sql
--- Seeder idempoten untuk 14 role resmi SMPN 29 Jakarta
+-- Seeder idempoten untuk 15 role resmi SMPN 29 Jakarta
 
 INSERT INTO roles (code, name, description)
 VALUES
@@ -12,6 +12,7 @@ VALUES
     ('HOMEROOM_TEACHER', 'Wali Kelas', 'Akses pembinaan siswa, rekap presensi, dan e-Rapor terbatas pada scope kelas.'),
     ('COUNSELOR', 'Guru BK', 'Akses terisolasi log bimbingan konseling dan rujukan siswa berisiko.'),
     ('ADMIN_STAFF', 'Tata Usaha', 'Pengelolaan SIS, persuratan otomatis ber-QR, dan administrasi GTK.'),
+    ('TREASURER', 'Bendahara Keuangan', 'Pengelolaan RKAS, Buku Kas Umum (BKU), SPJ, dan pencairan pengajuan dana.'),
     ('LIBRARIAN', 'Pustakawan', 'Pengelolaan katalog buku dan sirkulasi peminjaman perpustakaan.'),
     ('LAB_STAFF', 'Staf Laboratorium', 'Pengelolaan inventaris dan pemeliharaan perangkat lab/CBT.'),
     ('STUDENT', 'Siswa', 'Akses profil pribadi, jadwal, presensi, tugas/LMS, dan e-Rapor pribadi.'),

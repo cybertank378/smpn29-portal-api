@@ -97,6 +97,7 @@ func Register(
 	requireAuth := sharedmw.RequireAuth(cfg.JWTSecret, sessionStore, nil)
 	adminHandler := authhttp.NewAdminHandler(authRepo, authRepo)
 	adminHandler.RegisterRoutes(app, requireAuth)
+	authhttp.RegisterRBACRoutes(app, requireAuth, authRepo, authRepo, rdb)
 
 	moodleSyncHandler := authhttp.NewMoodleSyncHandler(authRepo, cfg.MoodleSyncToken)
 	moodleSyncHandler.RegisterRoutes(app)
